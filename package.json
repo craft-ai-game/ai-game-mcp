@@ -1,0 +1,49 @@
+{
+  "name": "@craft-ai-game/maker",
+  "version": "0.1.0",
+  "description": "Craft AI Game 本地开发 CLI / MCP：登录、拉项目、装 dev kit、写 MCP 配置、基础验证、发布",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "maker": "bin/maker.js"
+  },
+  "main": "dist/cli/index.js",
+  "exports": {
+    ".": "./dist/cli/index.js",
+    "./mcp": "./dist/mcp/server.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsx scripts/copy-assets.ts",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "validate": "node bin/maker.js validate",
+    "mcp:serve": "node bin/maker.js mcp serve"
+  },
+  "keywords": [
+    "craft-ai-game",
+    "maker",
+    "mcp",
+    "cli",
+    "ai-game"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "esbuild": "^0.25.12",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}

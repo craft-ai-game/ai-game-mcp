@@ -1,0 +1,12 @@
+node_modules/
+*.tgz
+.DS_Store
+Thumbs.db
+coverage/
+# 本地产物 / 预览 / 临时验证目录（凭证在用户主目录 ~/.craft-ai-game，与本仓库无关）
+.craft-ai-game/
+tmp/
+.tmp/
+
+# TypeScript 编译产物（npm publish 前由 prepack 重新构建）
+dist/

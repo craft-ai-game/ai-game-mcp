@@ -1,0 +1,17 @@
+{
+  "name": "__PROJECT_NAME__",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Craft AI Game 本地开发工程（由 maker init 生成）",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/main.ts --bundle --format=esm --platform=browser --target=es2020 --external:three --external:three/* --outfile=.craft-ai-game/local-bundle.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12",
+    "three": "^0.170.0",
+    "@types/three": "^0.170.0",
+    "typescript": "^5.6.0"
+  }
+}
