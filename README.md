@@ -313,47 +313,59 @@ npm run mcp:serve        # = node bin/maker.js mcp serve
 
 **为什么首发必须用令牌**：npm 的 Trusted Publisher 只能配置在**已存在**的包上，`@craft-ai-game/maker` 目前在 registry 上是 404（全新包），所以 0.0.1 用一次性令牌发布；发完之后才切到 OIDC，令牌即可删除。
 
-当前状态（已核实 2026-12-28）：
+当前状态（2026-12-28 实测，已推进到"只差令牌"）：
 
 | 检查项 | 结果 |
 |---|---|
-| 包名占用 | `npm view @craft-ai-game/maker` → 404，未被占用 |
-| 本机 npm 登录 | 未登录（`ENEEDAUTH`），首发需网页上生成令牌 |
-| 仓库 Secret `NPM_TOKEN` | 未配置，需手动添加 |
-| `package.json` 版本 | 已调整为 `0.0.1` |
+| 包名占用 | `npm view @craft-ai-game/maker` → **404，未被占用**（全新包） |
+| 仓库 Secret `NPM_TOKEN` | 已配置，**但令牌权限不对**（见下） |
+| 令牌身份 | `npm whoami` → `hujinbin` |
+| 组织权限 | `npm org ls craft-ai-game` → `hujinbin - owner` ✅ |
+| 令牌实际作用域 | ❌ `permissions: [{"name":"org","action":"write"}]`、`scopes: [{"name":"craft-ai-game","type":"org"}]`、**`bypass_2fa: false`** |
+| 发布结果 | ❌ `E404 Not Found - PUT https://registry.npmjs.org/@craft-ai-game%2fmaker` |
+| `package.json` 版本 | `0.0.1`（尚未发布，registry 仍 404） |
 
-**操作顺序（务必按序，顺序错了会白跑一次 CI）**：
+**当前令牌为什么发不出去**：`npm token list --json` 显示这枚令牌只有**组织管理权限**（`org:write`），没有包的写权限；npm 对"无权访问的资源"统一返回 **404 而非 403**，所以报错看起来像"包不存在"，实际是令牌作用域不覆盖这个包。另外 `bypass_2fa: false`，即使有包权限也会被 2FA 拦截。
 
-1. **生成令牌**：打开 https://www.npmjs.com/settings/~/tokens → **Generate New Token** → 选 **Granular Access Token**（2026 起 Automation 类型已逐步下线）：
-   - Permissions：`Read and write`
-   - Select packages：必须选 **All packages**（新包还没有版本可选，只勾已有包会 404）
-   - **Bypass two-factor authentication**：**勾选**（否则 CI 会卡在 OTP 输入）
+**操作顺序（务必按序）**：
+
+1. **删掉旧令牌并重新生成**：https://www.npmjs.com/settings/~/tokens → 删掉 `cli` 那枚 → **Generate New Token** → **Granular Access Token**：
+   - **Permissions**：`Read and write`（要含 publish，不要选 stage only）
+   - **Select packages**：**All packages**（新包还不在列表里，选具体包必然 404）
+   - **Bypass two-factor authentication**：**必须勾选**（CI 无法交互输入验证码）
+   - **Organizations**：填 `craft-ai-game` 并选 **Read and write**（或留空；不要只给 org 权限而不给包权限）
    - 有效期默认最长 90 天，够用即可
-2. **加仓库 Secret**：GitHub 仓库 → **Settings → Secrets and variables → Actions → New repository secret**，名字必须是 `NPM_TOKEN`（Repository secret，不是 Environment secret）。
-3. **确认组织权限**：`craft-ai-game` 组织下的 npm 包，账号需是该组织的成员且有发布权限，否则发布会报 403。
-4. **提交并推送本次改动**（含 `package.json` 的 0.0.1、工作流、文档）：
+   > 生成后可以自查：`npm token list --json` 应能看到 `permissions` 里有包相关的 write 项、且 `bypass_2fa: true`。
+2. **更新仓库 Secret**：GitHub 仓库 → **Settings → Secrets and variables → Actions** → 编辑现有 `NPM_TOKEN`，把它换成新令牌（Repository secret，不是 Environment secret）。
+3. **重新触发发布**（tag 已指向最新提交，无需改代码）：
    ```bash
-   git add -A && git commit -m "chore(release): 准备 0.0.1 首发" && git push origin main
-   ```
-5. **打 tag 并推送**（这是首次唯一的发布触发点）：
-   ```bash
+   git tag -d v0.0.1 && git push origin :refs/tags/v0.0.1
    git tag v0.0.1 -m "0.0.1: 首次公开发布" && git push origin v0.0.1
    ```
-   `release.yml` 会用 `NPM_TOKEN` 完成首发。**不要用 `npm run release --`**：那个脚本会在本地跑 `npm version` 再提交，首次发版时反而是多余的一次版本变更。
-6. **看结果**：仓库 **Actions → Release** 工作流。成功后有 npm provenance 签名。
-7. **立即切到 OIDC**（首发成功后马上做，别拖）：
+   也可以在 **Actions → Release → Run workflow** 手动触发。
+4. **验证**：
+   ```bash
+   curl -s -o /dev/null -w "%{http_code}\n" https://registry.npmjs.org/@craft-ai-game%2Fmaker   # 200 = 已发布
+   npm view @craft-ai-game/maker version
+   npx -y @craft-ai-game/maker --version
+   ```
+5. **立即切到 OIDC**（首发成功后马上做）：
    - npmjs.com 打开包的 **Settings → Trusted publishing → GitHub Actions**：Org/user `craft-ai-game`、Repository `ai-game-mcp`、Workflow filename `release.yml`、勾选 **Allow npm publish**。
      > 新建的 Trusted Publisher 配置必须在 **2 天内**完成一次成功发布才会绑定生效，否则配置过期需删除重建。
    - 然后删掉仓库 Secret `NPM_TOKEN`，并把包的 **Publishing access** 改成 *Require two-factor authentication and disallow tokens*。
-8. **验证**：
-   ```bash
-   npm view @craft-ai-game/maker version          # 应输出 0.0.1
-   npx -y @craft-ai-game/maker --version
-   ```
 
-> 如果暂时不想配 CI，也可以在本地直接 `npm login` 后 `npm publish --access public` 发 0.0.1，但这一版**没有 provenance 签名**，且与后续 CI 产物不是同一条构建链路；之后仍需按第 7 步配置 Trusted Publisher。推荐仍走上面的 CI 路径。
+### 已修复的两个首发坑（排查记录）
 
-> 你截图里 npm 顶部那条警告（*tokens that bypass 2FA are being restricted — account changes (Aug 2026) and direct publishing (Jan 2027)*）指的是：bypass-2FA 令牌从 2026-08 起不能做账号/组织/包管理操作，**直接发布能力要到 2027-01 才取消**。所以现在（2026-12）用 token 发 0.0.1 仍然可行，但 2027 年 1 月前必须完成到 OIDC 的迁移，第 7 步就是这件事。
+| 现象 | 根因 | 修复 |
+|---|---|---|
+| `EUSAGE Provenance generation in GitHub Actions requires "write" access to the "id-token" permission` | `package.json` 的 `publishConfig.provenance: true` 会对**包括令牌发布在内**的所有发布强制生成 provenance | 移除 `publishConfig.provenance`；只在 OIDC 分支显式传 `--provenance`，令牌分支失败后自动降级为普通发布 |
+| `E404 Not Found - PUT .../@craft-ai-game%2fmaker` | Granular token 只有 `org:write`，没有包写权限；且 `bypass_2fa: false` | 重新生成令牌：All packages + Bypass 2FA + Read and write |
+
+> 提示：这两个报错都很有误导性。`E404` 在 npm 里既表示"资源不存在"，也表示"你无权访问"——令牌作用域不对时同样返回 404。`EUSAGE ... provenance` 则是因为 `publishConfig` 里的 `provenance: true` 是**全局生效**的，会覆盖掉"这次用令牌发布、不需要签名"的意图。
+
+> 如果暂时不想配 CI，也可以在本地 `npm login` 后 `npm publish --access public` 发 0.0.1；但本地发布同样需要上面的令牌权限（All packages + Bypass 2FA），且与后续 CI 产物不是同一条构建链路，之后仍需按第 5 步配置 Trusted Publisher。推荐走 CI 路径。
+
+> 你截图里 npm 顶部那条警告（*tokens that bypass 2FA are being restricted — account changes (Aug 2026) and direct publishing (Jan 2027)*）指的是：bypass-2FA 令牌从 2026-08 起**不能做账号/组织/包管理操作**，**直接发布能力要到 2027-01 才取消**。所以现在（2026-12）用 token 发 0.0.1 仍然可行，但 2027 年 1 月前必须完成到 OIDC 的迁移，第 5 步就是这件事。
 
 ### 一次性配置（正式版走 OIDC）
 
