@@ -1,6 +1,6 @@
 name: NPM 诊断（临时）
 
-# 排查暂存状态：把 npm stage 相关输出写到 diag 分支，本机 git fetch 即可读。
+# 排查暂存状态（复查）：把 npm stage 相关输出写到 diag 分支，本机 git fetch 即可读。
 on:
   workflow_dispatch:
   push:
