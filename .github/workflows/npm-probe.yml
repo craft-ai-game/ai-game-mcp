@@ -1,0 +1,70 @@
+name: NPM Token 诊断（临时）
+
+# 只在需要排查首发失败时手动触发；查完即删。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: 检查令牌与发布权限
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: 升级 npm
+        run: npm install -g npm@latest
+
+      - name: 安装依赖并构建
+        run: |
+          npm ci
+          npm run build
+
+      - name: 令牌身份与组织权限
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "${NPM_TOKEN:-}" ]; then echo "::error::NPM_TOKEN 未注入"; exit 1; fi
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
+          echo "::notice::whoami: $(npm whoami --registry=https://registry.npmjs.org/ 2>&1 | tr '\n' ' ')"
+          echo "::notice::token 前缀: ${NPM_TOKEN:0:7}… 长度 ${#NPM_TOKEN}"
+          echo "--- 组织成员 ---"
+          npm org ls craft-ai-game --registry=https://registry.npmjs.org/ 2>&1 | head -20 | tee "$RUNNER_TEMP/org.log"
+          echo "--- token 能看到的包 ---"
+          npm access list packages --registry=https://registry.npmjs.org/ 2>&1 | head -20 || true
+
+      - name: 真实发布并捕获完整报错
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -uo pipefail
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
+          npm publish --access public --provenance --dry-run 2>&1 | tee "$RUNNER_TEMP/dry.log"
+          echo "=== 正式发布 ==="
+          npm publish --access public --provenance 2>&1 | tee "$RUNNER_TEMP/real.log"
+          echo "exit=${PIPESTATUS[0]}"
+
+      - name: 把报错贴成注解
+        if: always()
+        run: |
+          set -uo pipefail
+          for f in "$RUNNER_TEMP"/dry.log "$RUNNER_TEMP"/real.log "$RUNNER_TEMP"/org.log; do
+            echo "### $f" >> "$GITHUB_STEP_SUMMARY"
+            if [ -f "$f" ]; then
+              tail -60 "$f" >> "$GITHUB_STEP_SUMMARY"
+              grep -iE "^npm (error|warn)|E40|EOTP|404|403|forbidden|unauthorized" "$f" | head -12 | while IFS= read -r l; do
+                echo "::error::${l//%/%%}"
+              done
+            else
+              echo "(不存在)" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
