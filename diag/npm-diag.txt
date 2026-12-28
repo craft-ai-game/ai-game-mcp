@@ -1,0 +1,30 @@
+=== npm stage list ===
+id: f68ee7e5-5d0e-40a6-99c6-f3fbbf1ea07a
+package name: @craft-ai-game/maker
+version: 0.0.1
+status: staged
+tag: latest
+date staged: 2026-12-28T06:52:22.462Z
+staged by: hujinbin (user)
+shasum: 89ee307749c1f418df1ca6011fb2c3e0386a1f69
+access: public
+
+=== npm stage list --json ===
+[
+  {
+    "id": "f68ee7e5-5d0e-40a6-99c6-f3fbbf1ea07a",
+    "packageName": "@craft-ai-game/maker",
+    "version": "0.0.1",
+    "tag": "latest",
+    "createdAt": "2026-12-28T06:52:22.462Z",
+    "actor": "hujinbin",
+    "actorType": "user",
+    "access": "public",
+    "shasum": "89ee307749c1f418df1ca6011fb2c3e0386a1f69",
+    "status": "staged"
+  }
+]
+
+=== registry versions ===
+dist-tags: {"latest":"0.0.0-stage"}
+versions: 0.0.0-stage
