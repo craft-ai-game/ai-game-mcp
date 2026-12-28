@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只构建、测试、打包，不真正发布到 npm"
+        type: boolean
+        default: false
+
+permissions:
+  # contents: write 用于创建 GitHub Release；id-token: write 用于 npm provenance / Trusted Publishing
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: 测试后发布到 npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 刻意不配 registry-url：setup-node 会写一个带 ${NODE_AUTH_TOKEN} 占位符的 .npmrc，
+      # 没有令牌时该占位符解析为空会让发布报错，也会挡住 Trusted Publishing 的 OIDC 流程。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: 升级 npm（Trusted Publishing 需要较新版本）
+        run: npm install -g npm@latest
+
+      - name: 安装依赖
+        run: npm ci
+
+      # 手打 tag 最容易发错版本，这里直接拦住，要求用 npm run release 发版。
+      - name: 校验 tag 与 package.json 版本一致
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          pkg_version=$(node -p "require('./package.json').version")
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [ "$pkg_version" != "$tag_version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} 与 package.json 里的 ${pkg_version} 不一致；请用 npm run release 发版，不要手打 tag。"
+            exit 1
+          fi
+          echo "版本一致：$pkg_version"
+
+      - name: 类型检查 + 全量测试
+        run: |
+          npx tsc -p tsconfig.json --noEmit
+          npm test
+
+      # 同一版本重复触发时直接跳过；首发（包在 registry 上还不存在）必须用令牌，OIDC 此时不可用。
+      - name: 发布到 npm
+        if: ${{ !inputs.dry_run }}
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          pkg=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+
+          if npm view "$pkg@$version" version >/dev/null 2>&1; then
+            echo "::notice::$pkg@$version 已存在于 npm，跳过发布"
+            exit 0
+          fi
+
+          # 包整体是否存在，决定能不能走 OIDC：npm 只允许给「已存在」的包配置 Trusted Publisher。
+          package_exists=false
+          if npm view "$pkg" name >/dev/null 2>&1; then package_exists=true; fi
+
+          if [ -n "${NPM_TOKEN:-}" ]; then
+            echo "使用 NPM_TOKEN 发布（包已存在=${package_exists}）"
+            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
+            NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" npm whoami --registry=https://registry.npmjs.org/
+            NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" npm publish --access public --provenance
+          elif [ "$package_exists" = "true" ]; then
+            echo "使用 Trusted Publishing（OIDC）发布"
+            npm publish --access public --provenance
+          else
+            echo "::error::$pkg 在 npm 上还不存在，首次发布无法使用 Trusted Publishing（OIDC 只能绑定已存在的包）。"
+            echo "::error::请先在仓库 Settings → Secrets and variables → Actions 添加 NPM_TOKEN，再重跑本工作流。"
+            exit 1
+          fi
+
+      - name: 打包产物冒烟（dry run）
+        if: ${{ inputs.dry_run }}
+        run: |
+          npm pack > /dev/null
+          tgz="$GITHUB_WORKSPACE/$(ls -t ./*.tgz | head -1)"
+          smoke="$RUNNER_TEMP/smoke"
+          mkdir -p "$smoke" && cd "$smoke"
+          npm init -y > /dev/null
+          npm i "$tgz" > /dev/null
+          ./node_modules/.bin/maker --version
+          ./node_modules/.bin/maker --help > /dev/null
+          test -f node_modules/@craft-ai-game/maker/dist/devkit/template/src/main.ts
+          echo "打包产物冒烟通过：$tgz"
+
+      - name: 创建 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        continue-on-error: true
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag \
+            || echo "::warning::GitHub Release 创建失败（可能已存在），不影响 npm 发布结果"
+
+      - name: 结果汇总
+        run: |
+          pkg=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          {
+            echo "### 发布结果"
+            echo ""
+            echo "- 包：\`$pkg@$version\`"
+            echo "- 安装：\`npx -y $pkg --version\`"
+            echo "- 页面：https://www.npmjs.com/package/$pkg/v/$version"
+            echo "- 签名：npm provenance（OIDC）"
+          } >> "$GITHUB_STEP_SUMMARY"

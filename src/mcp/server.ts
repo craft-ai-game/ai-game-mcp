@@ -3,6 +3,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { readPackageMeta } from "../meta.js";
 import {
   toolListProjects,
   toolPullProject,
@@ -13,8 +14,9 @@ import {
 } from "./tools.js";
 
 export function buildServer(): McpServer {
+  const pkg = readPackageMeta();
   const server = new McpServer(
-    { name: "craft-ai-game-maker", version: "0.1.0" },
+    { name: "craft-ai-game-maker", version: pkg.version },
     {
       instructions:
         "Craft AI Game 本地开发 MCP：列出/拉取平台项目、获取 dev kit 与产物约束、校验本地工程、上传构建并提交发布、查询发布状态。未登录时先让用户在终端运行 maker login。",

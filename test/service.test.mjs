@@ -26,6 +26,7 @@ import { PlatformError } from "../dist/api/platform.js";
 import { makeTempDir, removeDir, useIsolatedHome, writeTree, installFetchStub } from "./helpers.mjs";
 
 const API = "http://gw.test:8080";
+const pkgVersion = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const FUTURE = new Date(Date.now() + 30 * 86400_000).toISOString();
 const PROJECT = { id: 154, name: "示例小游戏", status: "draft", engine: "three.js", genre: null, updated: "2026-01-01T00:00:00Z" };
 const PUBLISHED = {
@@ -391,7 +392,8 @@ test("getStatus：全绿时 ok=true，六项检查齐全并带平台项目与发
     assert.match(res.checks[0].detail, /已登录 alice（DEVELOPER），令牌剩余 30 天/);
     assert.match(res.checks[2].detail, /已绑定项目 #154（示例小游戏）/);
     assert.match(res.checks[3].detail, /源码 5 个文件.*入口 src\/main\.ts/);
-    assert.match(res.checks[4].detail, /dev kit 0\.1\.0/);
+    // 版本号随手改，断言跟随 package.json，避免每次发版都要改测试
+    assert.match(res.checks[4].detail, new RegExp(`dev kit ${pkgVersion.replace(/\./g, "\\.")}`));
     assert.match(res.checks[5].detail, /平台项目 #154 示例小游戏（状态 draft，发布状态 待审核）/);
     assert.equal(res.platform.project.id, 154);
     assert.equal(res.platform.publish.id, 23);

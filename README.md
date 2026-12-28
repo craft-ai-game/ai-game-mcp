@@ -286,26 +286,131 @@ CLI 与 MCP 全部经平台网关调用既有接口，没有新增私有通道�
 ```bash
 npm install
 npm run build            # tsc -p tsconfig.json && tsx scripts/copy-assets.ts
-npm test                 # 先 build，再 node --test "test/*.test.mjs"，共 111 个用例
+npm test                 # 先 build，再 node scripts/test.mjs（枚举 test/*.test.mjs 交给 node --test），共 114 个用例
 node bin/maker.js --help
 node bin/maker.js mcp verify   # 真实拉起 stdio server 做握手自检
 ```
 
 > 改了 `src/` 下的代码后要重新 `npm run build`；测试直接 import `dist/` 下的编译产物，所以 `npm test` 会先自动 build 一次。`npm run validate` / `npm run mcp:serve` 同样走 `bin/maker.js`，也需要先 build。
 
-测试覆盖：产物校验（22）、本地构建（12）、凭证存取（7）、MCP 配置生成（12）、工程读写（8）、服务层（25）、CLI 命令（11）、MCP 工具（7）、MCP 握手（4）、`init` 全流程（3）。测试用临时 `CRAFT_AI_GAME_HOME` 隔离凭证，用 `fetch` 桩模拟平台接口，不访问真实网关；输出通过 `setOutputSink` 捕获，不劫持 `process.stdout`。
+测试覆盖：产物校验（22）、本地构建（12）、凭证存取（7）、MCP 配置生成（12）、工程读写（8）、服务层（25）、CLI 命令（11）、MCP 工具（7）、MCP 握手（4）、`init` 全流程（3）、版本号对齐（3）。测试用临时 `CRAFT_AI_GAME_HOME` 隔离凭证，用 `fetch` 桩模拟平台接口，不访问真实网关；输出通过 `setOutputSink` 捕获，不劫持 `process.stdout`。
 
 ```bash
 npm run validate         # = node bin/maker.js validate（对当前目录）
 npm run mcp:serve        # = node bin/maker.js mcp serve
 ```
 
+## 发布到 npm（自动化）
+
+发版全部交给 GitHub Actions：**本地只负责打 tag 并推送，CI 负责测试、`npm publish` 和创建 GitHub Release**。不要在本地直接 `npm publish`，否则会缺 provenance 签名，也容易漏测。
+
+| 工作流 | 触发 | 做什么 |
+|---|---|---|
+| `.github/workflows/ci.yml` | push / PR 到 `main`、手动 | Node 18/20/22/24 矩阵：类型检查 + `npm test` + CLI 冒烟（`--version` / `mcp verify`）+ `npm pack` 装到干净目录试跑 |
+| `.github/workflows/release.yml` | 推送 `v*` tag、手动（可 `dry_run`） | 校验 tag 与 `package.json` 版本一致 → 类型检查 + 测试 → `npm publish --access public --provenance` → 创建 GitHub Release |
+
+### 首次发布（0.0.1，只做一次）
+
+**为什么首发必须用令牌**：npm 的 Trusted Publisher 只能配置在**已存在**的包上，`@craft-ai-game/maker` 目前在 registry 上是 404（全新包），所以 0.0.1 用一次性令牌发布；发完之后才切到 OIDC，令牌即可删除。
+
+当前状态（已核实 2026-12-28）：
+
+| 检查项 | 结果 |
+|---|---|
+| 包名占用 | `npm view @craft-ai-game/maker` → 404，未被占用 |
+| 本机 npm 登录 | 未登录（`ENEEDAUTH`），首发需网页上生成令牌 |
+| 仓库 Secret `NPM_TOKEN` | 未配置，需手动添加 |
+| `package.json` 版本 | 已调整为 `0.0.1` |
+
+**操作顺序（务必按序，顺序错了会白跑一次 CI）**：
+
+1. **生成令牌**：打开 https://www.npmjs.com/settings/~/tokens → **Generate New Token** → 选 **Granular Access Token**（2026 起 Automation 类型已逐步下线）：
+   - Permissions：`Read and write`
+   - Select packages：必须选 **All packages**（新包还没有版本可选，只勾已有包会 404）
+   - **Bypass two-factor authentication**：**勾选**（否则 CI 会卡在 OTP 输入）
+   - 有效期默认最长 90 天，够用即可
+2. **加仓库 Secret**：GitHub 仓库 → **Settings → Secrets and variables → Actions → New repository secret**，名字必须是 `NPM_TOKEN`（Repository secret，不是 Environment secret）。
+3. **确认组织权限**：`craft-ai-game` 组织下的 npm 包，账号需是该组织的成员且有发布权限，否则发布会报 403。
+4. **提交并推送本次改动**（含 `package.json` 的 0.0.1、工作流、文档）：
+   ```bash
+   git add -A && git commit -m "chore(release): 准备 0.0.1 首发" && git push origin main
+   ```
+5. **打 tag 并推送**（这是首次唯一的发布触发点）：
+   ```bash
+   git tag v0.0.1 -m "0.0.1: 首次公开发布" && git push origin v0.0.1
+   ```
+   `release.yml` 会用 `NPM_TOKEN` 完成首发。**不要用 `npm run release --`**：那个脚本会在本地跑 `npm version` 再提交，首次发版时反而是多余的一次版本变更。
+6. **看结果**：仓库 **Actions → Release** 工作流。成功后有 npm provenance 签名。
+7. **立即切到 OIDC**（首发成功后马上做，别拖）：
+   - npmjs.com 打开包的 **Settings → Trusted publishing → GitHub Actions**：Org/user `craft-ai-game`、Repository `ai-game-mcp`、Workflow filename `release.yml`、勾选 **Allow npm publish**。
+     > 新建的 Trusted Publisher 配置必须在 **2 天内**完成一次成功发布才会绑定生效，否则配置过期需删除重建。
+   - 然后删掉仓库 Secret `NPM_TOKEN`，并把包的 **Publishing access** 改成 *Require two-factor authentication and disallow tokens*。
+8. **验证**：
+   ```bash
+   npm view @craft-ai-game/maker version          # 应输出 0.0.1
+   npx -y @craft-ai-game/maker --version
+   ```
+
+> 如果暂时不想配 CI，也可以在本地直接 `npm login` 后 `npm publish --access public` 发 0.0.1，但这一版**没有 provenance 签名**，且与后续 CI 产物不是同一条构建链路；之后仍需按第 7 步配置 Trusted Publisher。推荐仍走上面的 CI 路径。
+
+> 你截图里 npm 顶部那条警告（*tokens that bypass 2FA are being restricted — account changes (Aug 2026) and direct publishing (Jan 2027)*）指的是：bypass-2FA 令牌从 2026-08 起不能做账号/组织/包管理操作，**直接发布能力要到 2027-01 才取消**。所以现在（2026-12）用 token 发 0.0.1 仍然可行，但 2027 年 1 月前必须完成到 OIDC 的迁移，第 7 步就是这件事。
+
+### 一次性配置（正式版走 OIDC）
+
+0.0.1 发布成功后，后续版本全部走 **npm Trusted Publishing（OIDC）**，仓库里不再放长期令牌：
+
+1. npmjs.com 包页面 → **Settings → Trusted publishing**，添加 GitHub Actions：Org/user `craft-ai-game`、Repository `ai-game-mcp`、Workflow `release.yml`、勾选 *Allow npm publish*。
+2. 删除仓库 Secret `NPM_TOKEN`，把 **Publishing access** 设为 *Require two-factor authentication and disallow tokens*。
+3. `package.json` 的 `publishConfig` 已声明 `access: public` + `provenance: true`，无需手工加 `--access public`。
+
+`release.yml` 的发布步骤会自动判断：**包不存在且没有令牌 → 明确报错并提示加 `NPM_TOKEN`**；**有令牌 → 用令牌发**；**包已存在且无令牌 → 走 OIDC**。所以首发之后即使忘了删 Secret 也能发，但建议按第 2 步删掉。
+
+### 发版步骤
+
+```bash
+git checkout main && git pull
+
+npm run release -- patch          # 修 bug / 小改动：0.0.1 -> 0.0.2
+npm run release -- minor          # 新增命令或能力：0.0.1 -> 0.1.0
+npm run release -- major          # 破坏性变更：0.0.1 -> 1.0.0
+npm run release -- 0.2.0 --notes "支持 xxx"   # 指定版本号，notes 进提交信息
+npm run release -- patch --dry-run           # 只跑校验和测试，不改任何东西
+```
+
+脚本（`scripts/release.mjs`）会依次：校验在 `main` 分支 → 工作区干净 → 已同步 `origin/main` → tag 未被占用 → 本地跑 `npm test` → `npm version` 改版本并提交 → 打 `v<版本>` tag → 推送分支与 tag。`npm version` 会先触发 `preversion` 里的 `--guard` 再校验一次，所以手滑在错误分支上 `npm version` 也会被拦住。
+
+推送 tag 后到仓库 **Actions** 页看 `Release` 工作流；成功后可验证：
+
+```bash
+npx -y @craft-ai-game/maker@latest --version
+```
+
+### 手动兜底
+
+CI 不可用时（例如 Actions 故障），本地直接发版：
+
+```bash
+npm login                        # 需要 @craft-ai-game 组织写权限
+npm publish --access public      # prepack 会先自动 build
+```
+
+这种情况下没有 provenance 签名。另外 **不要手打 tag**：`release.yml` 会因 `tag 与 package.json 版本不一致` 直接失败，这正是防止发错版本的保护。
+
+### 版本号唯一来源
+
+`package.json` 的 `version` 是唯一真源：`src/meta.ts` 里的 `readPackageMeta()` 读它，`maker --version`、MCP server 的 `serverInfo` 都跟着走，**不要再在源码里硬编码版本号**。
+
 ### 目录结构
 
 ```
 bin/maker.js                  CLI 入口壳（npx 可执行，加载 dist/cli/index.js）
 scripts/copy-assets.ts        构建后拷贝非 TS 资产（dev kit 模板 → dist/devkit/template）
+scripts/test.mjs              测试入口：枚举 test/*.test.mjs 交给 node --test（兼容 Node 18 无 glob）
+scripts/release.mjs           一条命令发版：校验 → npm version → 打 tag → 推送（CI 接管 npm publish）
+.github/workflows/ci.yml      push / PR：多 Node 版本测试 + 打包冒烟
+.github/workflows/release.yml tag 触发：校验版本 → 测试 → npm publish（provenance）→ GitHub Release
 tsconfig.json                 TypeScript 配置（NodeNext ESM、strict、rootDir=src、outDir=dist）
+src/meta.ts                   读包根 package.json 的 name/version（版本号唯一来源）
 src/cli/index.ts              命令表、帮助、统一错误出口
 src/cli/args.ts               参数解析（--flag value / --flag=value / 短选项）
 src/cli/prompt.ts             交互输入（账号、密码、单选）

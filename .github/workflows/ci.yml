@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # package.json engines 声明 >=18，这里覆盖 18 / 20 / 22 / 24
+        node: ["18", "20", "22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查
+        run: npx tsc -p tsconfig.json --noEmit
+
+      - name: 构建 + 单测
+        run: npm test
+
+      - name: CLI 冒烟（版本 / 帮助 / MCP 握手）
+        run: |
+          node bin/maker.js --version
+          node bin/maker.js --help > /dev/null
+          node bin/maker.js mcp verify
+
+  package:
+    name: 打包产物校验
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - name: npm pack 并在干净目录试装
+        run: |
+          npm pack > /dev/null
+          tgz="$GITHUB_WORKSPACE/$(ls -t ./*.tgz | head -1)"
+          echo "产物：$tgz"
+          smoke="$RUNNER_TEMP/smoke"
+          mkdir -p "$smoke" && cd "$smoke"
+          npm init -y > /dev/null
+          npm i "$tgz" > /dev/null
+          ./node_modules/.bin/maker --version
+          ./node_modules/.bin/maker --help > /dev/null
+          test -f node_modules/@craft-ai-game/maker/dist/devkit/template/src/main.ts
+          echo "打包产物冒烟通过"

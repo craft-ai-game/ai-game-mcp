@@ -3,9 +3,14 @@ import { parseArgs } from "./args.js";
 import { printLine, printJson, printErrorJson, color } from "./output.js";
 import { PlatformError } from "../api/platform.js";
 import { AuthRequiredError } from "../core/service.js";
+import { readPackageMeta } from "../meta.js";
 import type { CliOptions } from "../types.js";
 
-export const VERSION = "0.1.0";
+const PKG = readPackageMeta();
+
+/** 版本号直接取自包根 package.json，发版升版本后 `maker --version` 自动跟上。 */
+export const VERSION = PKG.version;
+export const PACKAGE_NAME = PKG.name;
 
 const HELP = `Craft AI Game Maker · 本地开发 CLI / MCP
 
@@ -59,8 +64,8 @@ export async function run(argv: string[] = process.argv.slice(2), { exit = true 
   const json = !!opts.json;
 
   if (command === "version" || opts.version) {
-    if (json) printJson({ ok: true, version: VERSION, name: "@craft-ai-game/maker" });
-    else printLine(`@craft-ai-game/maker ${VERSION}`);
+    if (json) printJson({ ok: true, version: VERSION, name: PACKAGE_NAME });
+    else printLine(`${PACKAGE_NAME} ${VERSION}`);
     return 0;
   }
   if (!command || command === "help" || opts.help) {

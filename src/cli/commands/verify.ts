@@ -5,6 +5,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { parseIdeList, readServerEntry } from "../../config/mcp-configs.js";
+import { readPackageMeta } from "../../meta.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // 源码在 src/cli/commands/、产物在 dist/cli/commands/，向上三级都是包根，bin/maker.js 是同一个入口壳。
@@ -81,7 +82,7 @@ export async function verifyStdioServer({ entry = MAKER_BIN, env = {}, cwd, time
     env: { ...(process.env as Record<string, string>), ...env } as Record<string, string>,
     stderr: "pipe",
   });
-  const client = new Client({ name: "maker-verify", version: "0.1.0" });
+  const client = new Client({ name: "maker-verify", version: readPackageMeta().version });
   const errors: string[] = [];
   let stderrText = "";
   try {
