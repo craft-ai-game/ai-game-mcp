@@ -52,8 +52,12 @@ jobs:
           {
             echo "=== whoami ==="
             npm whoami --registry=https://registry.npmjs.org/ 2>&1 || true
+            echo "=== token list (json) ==="
+            npm token list --json 2>&1 | head -60 || true
             echo "=== org ls craft-ai-game ==="
             npm org ls craft-ai-game --registry=https://registry.npmjs.org/ 2>&1 | head -20 || true
+            echo "=== org ls @craft-ai-game scope ==="
+            npm org ls "@craft-ai-game" --registry=https://registry.npmjs.org/ 2>&1 | head -10 || true
             echo "=== publish (plain) ==="
             npm publish --access public 2>&1 || true
             echo "=== publish exit above ==="
