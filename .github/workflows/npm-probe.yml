@@ -1,6 +1,6 @@
 name: NPM 诊断（临时）
 
-# 排查首发失败：把 npm 原始报错写到 diag 分支，本机 git fetch 即可读（不依赖需认证的 logs API）。
+# 排查暂存状态：把 npm stage 相关输出写到 diag 分支，本机 git fetch 即可读。
 on:
   workflow_dispatch:
   push:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   probe:
-    name: 抓取 npm 报错
+    name: 查询暂存区
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,42 +25,28 @@ jobs:
 
       - run: npm install -g npm@latest
 
-      - name: 安装依赖并构建
-        run: |
-          npm ci
-          npm run build
-
-      - name: 采集诊断
+      - name: 采集
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           mkdir -p diag
           OUT=diag/npm-diag.txt
           : > "$OUT"
-
           printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
           export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
-
           {
-            echo "=== publish --provenance ==="
-            npm publish --access public --provenance 2>&1 || echo "EXIT=$?"
-            echo ""
-            echo "=== publish plain ==="
-            npm publish --access public 2>&1 || echo "EXIT=$?"
-            echo ""
-            echo "=== stage publish ==="
-            npm stage publish --access public 2>&1 || echo "EXIT=$?"
-            echo ""
-            echo "=== stage list ==="
+            echo "=== npm stage list ==="
             npm stage list 2>&1 || echo "EXIT=$?"
             echo ""
-            echo "=== view ==="
-            npm view @craft-ai-game/maker version 2>&1 | tail -6 || true
+            echo "=== npm stage list --json ==="
+            npm stage list --json 2>&1 || echo "EXIT=$?"
             echo ""
-            echo "=== registry lookup ==="
-            curl -s -o /dev/null -w "HTTP=%{http_code}\n" "https://registry.npmjs.org/@craft-ai-game%2Fmaker"
+            echo "=== registry versions ==="
+            curl -s "https://registry.npmjs.org/@craft-ai-game%2Fmaker" | node -e "
+              let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
+                try{const p=JSON.parse(s);console.log('dist-tags:',JSON.stringify(p['dist-tags']));console.log('versions:',Object.keys(p.versions||{}).join(','));}catch(e){console.log('parse fail');}
+              });"
           } >> "$OUT" 2>&1
-
           echo "--- done ---"
 
       - name: 推送到 diag 分支
