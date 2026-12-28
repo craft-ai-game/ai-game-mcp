@@ -107,17 +107,17 @@ jobs:
           fi
 
           # 无论成败，把 npm 的真实报错贴成注解，日志接口需要认证时也能看到原因。
+          # 注意：必须用重定向而不是 `| while`（管道会起子 shell，注解不会被 workflow 收集）。
           if [ "$status" -ne 0 ]; then
-            grep -iE "error|forbidden|unauthorized|otp|E40|EOTP|404|403" "$LOG" | head -12 | while IFS= read -r line; do
-              echo "::error::npm: ${line//%/%%}"
-            done
-            # 首发最常见的两种 404 成因，直接点出来，省掉一轮盲查。
+            while IFS= read -r line; do
+              [ -z "$line" ] && continue
+              printf '::error::npm: %s\n' "${line//%/%%}"
+            done < <(grep -iE "error|forbidden|unauthorized|otp|E40|EOTP|404|403|provenance" "$LOG" | head -12)
             if grep -q "E404" "$LOG"; then
-              echo "::error::E404 排查：①Granular token 的 Packages 必须选 All packages（新包不存在时选具体包会 404）；"
-              echo "::error::②必须勾选 Bypass two-factor authentication；③用 npm token list --json 确认 permissions 含 package write，而不是只有 org write。"
+              printf '::error::E404 排查：①Granular token 的 Packages 必须选 All packages；②必须勾选 Bypass 2FA；③npm token list --json 确认 permissions 里有包 write。\n'
             fi
             if grep -qE "EOTP|two-factor" "$LOG"; then
-              echo "::error::EOTP 排查：令牌未启用 Bypass 2FA，CI 无法交互输入验证码，请重新生成令牌并勾选 Bypass 2FA。"
+              printf '::error::EOTP 排查：令牌未启用 Bypass 2FA，CI 无法交互输入验证码。\n'
             fi
             exit 1
           fi
