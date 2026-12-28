@@ -60,6 +60,7 @@ jobs:
           npm test
 
       # 同一版本重复触发时直接跳过；首发（包在 registry 上还不存在）必须用令牌，OIDC 此时不可用。
+      # 令牌权限有三种：直接发布 / 仅暂存（stage only）/ 无包权限。三者都支持，按实际能力自动选择。
       - name: 发布到 npm
         if: ${{ !inputs.dry_run }}
         env:
@@ -69,6 +70,7 @@ jobs:
           pkg=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
           LOG="$RUNNER_TEMP/pub.log"
+          : > "$LOG"
 
           if npm view "$pkg@$version" version >/dev/null 2>&1; then
             echo "::notice::$pkg@$version 已存在于 npm，跳过发布"
@@ -81,7 +83,7 @@ jobs:
           if [ -z "${NPM_TOKEN:-}" ]; then
             if [ "$package_exists" = "true" ]; then
               echo "使用 Trusted Publishing（OIDC）发布"
-              npm publish --access public --provenance 2>&1 | tee "$LOG"
+              npm publish --access public --provenance 2>&1 | tee -a "$LOG"
               status=${PIPESTATUS[0]}
             else
               echo "::error::$pkg 在 npm 上还不存在，首次发布无法使用 Trusted Publishing（OIDC 只能绑定已存在的包）。"
@@ -94,15 +96,38 @@ jobs:
 
             echo "::notice::令牌身份：$(npm whoami --registry=https://registry.npmjs.org/ 2>&1 || echo 'whoami 失败')"
 
-            # 首发用令牌。provenance 优先尝试（工作流有 id-token: write），
-            # 但令牌渠道可能不被允许签发，失败必须降级为普通发布，否则首发直接卡死。
-            npm publish --access public --provenance 2>&1 | tee "$LOG"
+            npm publish --access public --provenance 2>&1 | tee -a "$LOG"
             status=${PIPESTATUS[0]}
-            if [ "$status" -ne 0 ]; then
-              echo "::warning::带 provenance 的发布失败（见上方 npm error），降级为普通发布重试"
-              npm publish --access public 2>&1 | tee "$LOG"
+
+            # 令牌只有「暂存」权限时（首发的新包常见），改用 npm stage publish 把版本放进暂存区，
+            # 之后由人在 npm 网页/CLI 完成 2FA 批准，包才真正公开。
+            if [ "$status" -ne 0 ] && grep -q "E_STAGE_REQUIRED" "$LOG"; then
+              echo "::warning::令牌只有暂存权限（E_STAGE_REQUIRED），改用 npm stage publish 暂存首个版本"
+              npm stage publish --access public 2>&1 | tee -a "$LOG"
               status=${PIPESTATUS[0]}
-              [ "$status" -eq 0 ] && echo "::notice::已发布 $pkg@$version（无 provenance 签名，仅首次引导；后续 OIDC 版本自动带签名）"
+              if [ "$status" -eq 0 ]; then
+                echo "::notice::已将 $pkg@$version 放入 npm 暂存区，需人工批准后才公开（见下方说明）"
+                {
+                  echo "### 需要人工批准暂存版本"
+                  echo ""
+                  echo "\`$pkg@$version\` 已暂存，用以下命令列出并批准（需 2FA，OIDC/令牌都不行）："
+                  echo '```bash'
+                  echo "npx --yes npm@latest stage list"
+                  echo "npx --yes npm@latest stage approve <stage-id>"
+                  echo '```'
+                } >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            elif [ "$status" -ne 0 ]; then
+              echo "::warning::带 provenance 的发布失败，降级为普通发布重试"
+              npm publish --access public 2>&1 | tee -a "$LOG"
+              status=${PIPESTATUS[0]}
+              if [ "$status" -ne 0 ] && grep -q "E_STAGE_REQUIRED" "$LOG"; then
+                echo "::warning::普通发布同样被暂存策略拦截，改用 npm stage publish"
+                npm stage publish --access public 2>&1 | tee -a "$LOG"
+                status=${PIPESTATUS[0]}
+              fi
+              [ "$status" -eq 0 ] && echo "::notice::已发布 $pkg@$version"
             fi
           fi
 
