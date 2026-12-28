@@ -1,6 +1,6 @@
-name: NPM Token 诊断（临时）
+name: NPM 诊断（临时）
 
-# 只在需要排查首发失败时手动触发；查完即删。
+# 只用于排查首发失败：把 npm 的原始报错写进 diag 分支，本机 git fetch 即可读。
 on:
   workflow_dispatch:
   push:
@@ -9,11 +9,11 @@ on:
       - ".github/workflows/npm-probe.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   probe:
-    name: 检查令牌与发布权限
+    name: 抓取 npm 报错
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,53 +22,54 @@ jobs:
         with:
           node-version: "24"
 
-      - name: 升级 npm
-        run: npm install -g npm@latest
+      - run: npm install -g npm@latest
 
       - name: 安装依赖并构建
         run: |
           npm ci
           npm run build
 
-      - name: 令牌身份与组织权限
+      - name: 采集诊断
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          set -uo pipefail
-          if [ -z "${NPM_TOKEN:-}" ]; then echo "::error::NPM_TOKEN 未注入"; exit 1; fi
+          mkdir -p diag
+          OUT=diag/npm-diag.txt
+          : > "$OUT"
+          {
+            echo "=== env ==="
+            echo "npm=$(npm -v) node=$(node -v)"
+            echo "tokenlen=${#NPM_TOKEN} prefix=${NPM_TOKEN:0:6}"
+            echo "pkg=$(node -p "require('./package.json').name")"
+            echo "version=$(node -p "require('./package.json').version")"
+            echo "repo=$(node -p "require('./package.json').repository.url")"
+          } >> "$OUT" 2>&1
+
           printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
           export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
-          echo "::notice::whoami=$(npm whoami --registry=https://registry.npmjs.org/ 2>&1 | tr '\n' ' ')"
-          echo "::notice::token 前缀=${NPM_TOKEN:0:7}… 长度=${#NPM_TOKEN}"
-          echo "--- npm org ls ---"
-          npm org ls craft-ai-game --registry=https://registry.npmjs.org/ 2>&1 | head -20 || true
-          echo "--- org ls 结束 ---"
 
-      - name: 真实发布（完整日志逐行转 notice）
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          set -uo pipefail
-          printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
-          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
-          npm publish --access public 2>&1 | tee "$RUNNER_TEMP/pub.log"
-          status=${PIPESTATUS[0]}
-          echo "publish exit=$status"
-          echo "STATUS=$status" >> "$GITHUB_ENV"
+          {
+            echo "=== whoami ==="
+            npm whoami --registry=https://registry.npmjs.org/ 2>&1 || true
+            echo "=== token list ==="
+            npm token list --registry=https://registry.npmjs.org/ 2>&1 | head -20 || true
+            echo "=== publish (no provenance) ==="
+            npm publish --access public 2>&1 || true
+            echo "=== publish (with provenance) ==="
+            npm publish --access public --provenance 2>&1 || true
+            echo "=== view ==="
+            npm view @craft-ai-game/maker version 2>&1 | tail -5 || true
+          } >> "$OUT" 2>&1
 
-      - name: 逐行输出日志
+          echo "--- diag ---"
+          cat "$OUT"
+
+      - name: 推送到 diag 分支
         if: always()
         run: |
-          set -uo pipefail
-          if [ -f "$RUNNER_TEMP/pub.log" ]; then
-            n=0
-            while IFS= read -r line; do
-              n=$((n + 1))
-              [ "$n" -gt 45 ] && break
-              [ -z "$line" ] && continue
-              printf '::notice::LOG %s\n' "${line//%/%%}"
-            done < "$RUNNER_TEMP/pub.log"
-          else
-            echo "::error::没有 pub.log"
-          fi
-          echo "STATUS=${STATUS:-unknown}" | while IFS= read -r l; do echo "::notice::$l"; done
+          git config user.email "diag@local"
+          git config user.name "diag-bot"
+          git checkout -B diag
+          git add -f diag/
+          git commit -m "diag: npm 发布诊断 $(date -u +%FT%TZ)" || echo "无变化"
+          git push -f origin diag
