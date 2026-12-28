@@ -37,30 +37,28 @@ jobs:
           mkdir -p diag
           OUT=diag/npm-diag.txt
           : > "$OUT"
-          {
-            echo "=== env ==="
-            echo "npm=$(npm -v) node=$(node -v)"
-            echo "tokenlen=${#NPM_TOKEN}"
-            echo "pkg=$(node -p "require('./package.json').name") version=$(node -p "require('./package.json').version")"
-            echo "publishConfig=$(node -p "JSON.stringify(require('./package.json').publishConfig)")"
-          } >> "$OUT" 2>&1
 
           printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
           export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
 
           {
-            echo "=== whoami ==="
-            npm whoami --registry=https://registry.npmjs.org/ 2>&1 || true
-            echo "=== token list ==="
-            npm token list --json 2>&1 | head -70 || true
-            echo "=== org ls ==="
-            npm org ls craft-ai-game --registry=https://registry.npmjs.org/ 2>&1 | head -10 || true
-            echo "=== publish plain (no provenance) ==="
-            npm publish --access public 2>&1 || true
-            echo "=== publish with provenance ==="
-            npm publish --access public --provenance 2>&1 || true
+            echo "=== publish --provenance ==="
+            npm publish --access public --provenance 2>&1 || echo "EXIT=$?"
+            echo ""
+            echo "=== publish plain ==="
+            npm publish --access public 2>&1 || echo "EXIT=$?"
+            echo ""
+            echo "=== stage publish ==="
+            npm stage publish --access public 2>&1 || echo "EXIT=$?"
+            echo ""
+            echo "=== stage list ==="
+            npm stage list 2>&1 || echo "EXIT=$?"
+            echo ""
             echo "=== view ==="
             npm view @craft-ai-game/maker version 2>&1 | tail -6 || true
+            echo ""
+            echo "=== registry lookup ==="
+            curl -s -o /dev/null -w "HTTP=%{http_code}\n" "https://registry.npmjs.org/@craft-ai-game%2Fmaker"
           } >> "$OUT" 2>&1
 
           echo "--- done ---"
