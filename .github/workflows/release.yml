@@ -65,32 +65,77 @@ jobs:
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           pkg=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
+          LOG="$RUNNER_TEMP/pub.log"
 
           if npm view "$pkg@$version" version >/dev/null 2>&1; then
             echo "::notice::$pkg@$version 已存在于 npm，跳过发布"
             exit 0
           fi
 
-          # 包整体是否存在，决定能不能走 OIDC：npm 只允许给「已存在」的包配置 Trusted Publisher。
           package_exists=false
           if npm view "$pkg" name >/dev/null 2>&1; then package_exists=true; fi
 
-          if [ -n "${NPM_TOKEN:-}" ]; then
-            echo "使用 NPM_TOKEN 发布（包已存在=${package_exists}）"
-            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
-            NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" npm whoami --registry=https://registry.npmjs.org/
-            NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" npm publish --access public --provenance
-          elif [ "$package_exists" = "true" ]; then
-            echo "使用 Trusted Publishing（OIDC）发布"
-            npm publish --access public --provenance
+          if [ -z "${NPM_TOKEN:-}" ]; then
+            if [ "$package_exists" = "true" ]; then
+              echo "使用 Trusted Publishing（OIDC）发布"
+              npm publish --access public --provenance 2>&1 | tee "$LOG"
+              status=${PIPESTATUS[0]}
+            else
+              echo "::error::$pkg 在 npm 上还不存在，首次发布无法使用 Trusted Publishing（OIDC 只能绑定已存在的包）。"
+              echo "::error::请先在仓库 Settings → Secrets and variables → Actions 添加 NPM_TOKEN，再重跑本工作流。"
+              exit 1
+            fi
           else
-            echo "::error::$pkg 在 npm 上还不存在，首次发布无法使用 Trusted Publishing（OIDC 只能绑定已存在的包）。"
-            echo "::error::请先在仓库 Settings → Secrets and variables → Actions 添加 NPM_TOKEN，再重跑本工作流。"
+            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
+
+            echo "::notice::令牌身份：$(npm whoami --registry=https://registry.npmjs.org/ 2>&1 || echo 'whoami 失败')"
+
+            # 先带 provenance 发；2026 起部分令牌渠道不再允许签发 provenance，失败则降级重试。
+            npm publish --access public --provenance 2>&1 | tee "$LOG"
+            status=${PIPESTATUS[0]}
+            if [ "$status" -ne 0 ]; then
+              echo "::warning::带 provenance 的发布失败，降级为普通发布重试"
+              npm publish --access public 2>&1 | tee "$LOG"
+              status=${PIPESTATUS[0]}
+              [ "$status" -eq 0 ] && echo "::notice::已发布 $pkg@$version（无 provenance 签名，用于首次引导）"
+            fi
+          fi
+
+          # 无论成败，把 npm 的真实报错贴成注解，日志接口需要认证时也能看到原因。
+          if [ "$status" -ne 0 ]; then
+            grep -iE "error|forbidden|unauthorized|otp|E40|EOTP|404|403" "$LOG" | head -12 | while IFS= read -r line; do
+              echo "::error::npm: ${line//%/%%}"
+            done
             exit 1
           fi
+
+          if ! npm view "$pkg@$version" version >/dev/null 2>&1; then
+            echo "::error::发布命令返回成功，但 registry 上查不到 $pkg@$version，请检查是否被暂存（npm stage list）。"
+            exit 1
+          fi
+          echo "::notice::发布成功：$pkg@$version"
+
+      # 发布失败时把诊断信息写到 Summary，方便在无 gh 客户端的环境里排查。
+      - name: 失败诊断
+        if: failure()
+        run: |
+          {
+            echo "### 发布失败诊断"
+            echo ""
+            echo "最近一次 npm 错误（如有）："
+            echo '```'
+            [ -f "$RUNNER_TEMP/pub.log" ] && tail -40 "$RUNNER_TEMP/pub.log" || echo "(无日志)"
+            echo '```'
+            echo "手动排查命令："
+            echo '```bash'
+            echo "npm whoami --registry=https://registry.npmjs.org/"
+            echo "npm view @craft-ai-game/maker version"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 打包产物冒烟（dry run）
         if: ${{ inputs.dry_run }}
