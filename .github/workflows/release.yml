@@ -94,14 +94,15 @@ jobs:
 
             echo "::notice::令牌身份：$(npm whoami --registry=https://registry.npmjs.org/ 2>&1 || echo 'whoami 失败')"
 
-            # 先带 provenance 发；2026 起部分令牌渠道不再允许签发 provenance，失败则降级重试。
+            # 首发用令牌。provenance 优先尝试（工作流有 id-token: write），
+            # 但令牌渠道可能不被允许签发，失败必须降级为普通发布，否则首发直接卡死。
             npm publish --access public --provenance 2>&1 | tee "$LOG"
             status=${PIPESTATUS[0]}
             if [ "$status" -ne 0 ]; then
-              echo "::warning::带 provenance 的发布失败，降级为普通发布重试"
+              echo "::warning::带 provenance 的发布失败（见上方 npm error），降级为普通发布重试"
               npm publish --access public 2>&1 | tee "$LOG"
               status=${PIPESTATUS[0]}
-              [ "$status" -eq 0 ] && echo "::notice::已发布 $pkg@$version（无 provenance 签名，用于首次引导）"
+              [ "$status" -eq 0 ] && echo "::notice::已发布 $pkg@$version（无 provenance 签名，仅首次引导；后续 OIDC 版本自动带签名）"
             fi
           fi
 
