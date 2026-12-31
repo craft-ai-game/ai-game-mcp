@@ -1,5 +1,5 @@
-// `maker init`：一条命令完成「登录 → 选/建项目 → 绑定本地目录 → 拉项目 → 装 dev kit → 写 MCP 配置 → 基础验证」。
-// 每一步都可单独跳过（--no-install / --no-pull / --no-verify / --skip-mcp），也可以非交互地用参数传齐。
+// `maker init`：一条命令完成「登录 → 选/建项目 → 绑定本地目录 → 拉项目 → 装 dev kit → 写智能体规则 → 写 MCP 配置 → 基础验证」。
+// 每一步都可单独跳过（--no-install / --no-pull / --no-verify / --no-agents / --skip-mcp），也可以非交互地用参数传齐。
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -15,6 +15,7 @@ import {
 import { loadBinding, saveBinding } from "../../core/binding.js";
 import { loadCredentials } from "../../config/credentials.js";
 import { parseIdeList, writeIdeConfig } from "../../config/mcp-configs.js";
+import { writeAgentRules } from "../../devkit/agents.js";
 import { ask, askPassword, isInteractive, selectOne } from "../prompt.js";
 import { printLine, printJson, color, statusBadge, formatBytes } from "../output.js";
 import { resolveBinPath } from "./project.js";
@@ -50,7 +51,7 @@ export async function cmdInit(opts: CliOptions): Promise<number> {
 
   if (!json) {
     printLine(color.bold(`Craft AI Game Maker · 初始化 ${targetDir}`));
-    printLine(color.dim("  登录 → 选/建项目 → 绑定本地目录 → 拉项目 → 装 dev kit → 写 MCP 配置 → 基础验证"));
+    printLine(color.dim("  登录 → 选/建项目 → 绑定目录 → 拉项目 → 装 dev kit → 写智能体规则 → 写 MCP 配置 → 基础验证"));
     printLine("");
   }
 
@@ -175,8 +176,20 @@ export async function cmdInit(opts: CliOptions): Promise<number> {
     record("devkit", true, "已按 --no-install 跳过");
   }
 
-  // ---------- 6. 写 MCP 配置 ----------
+  // ---------- 5.5 智能体规则（AGENTS.md + 接入智能体的原生规则文件） ----------
   const ides: string[] = opts.ide ? parseIdeList(opts.ide) : interactive ? ["cursor", "claude"] : [];
+  if (!opts.noAgents) {
+    const agentsRes = writeAgentRules(targetDir, { ides, projectName: project.name });
+    record(
+      "agents",
+      true,
+      `已写入智能体规则（平台约束 + 开发发布流程）：${agentsRes.written.map((w) => w.file).join("、")}`,
+    );
+  } else {
+    record("agents", true, "已按 --no-agents 跳过");
+  }
+
+  // ---------- 6. 写 MCP 配置 ----------
   if (ides.length) {
     const written = [];
     for (const ide of ides) {

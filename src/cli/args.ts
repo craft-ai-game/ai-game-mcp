@@ -12,6 +12,7 @@ const BOOLEAN_FLAGS: Set<string> = new Set([
   "no-install",
   "no-pull",
   "no-verify",
+  "no-agents",
   "interactive",
   "register",
   "global",

@@ -7,6 +7,7 @@ import { readProjectFiles } from "../../devkit/project.js";
 import { validateFiles } from "../../devkit/validate.js";
 import { loadCredentials } from "../../config/credentials.js";
 import { parseIdeList, writeIdeConfig, readServerEntry } from "../../config/mcp-configs.js";
+import { writeAgentRules } from "../../devkit/agents.js";
 import { emit, color, statusBadge, formatBytes, printLine } from "../output.js";
 import type { CliOptions } from "../../types.js";
 
@@ -225,6 +226,24 @@ export async function cmdInstall(opts: CliOptions): Promise<number> {
   const targetDir = path.resolve(opts.targetDir || process.cwd());
   const ides = opts.ide ? parseIdeList(opts.ide) : ["cursor", "claude"];
   installMcpConfigs(ides, { targetDir, apiBase: resolveApiFlag(opts), scope: opts.scope, binPath: resolveBinPath(), global: !!opts.global, json: !!opts.json });
+  return 0;
+}
+
+/** `maker agents`：写/更新工程里的智能体规则（AGENTS.md + 各编辑器原生规则文件）。 */
+export async function cmdAgents(opts: CliOptions): Promise<number> {
+  const targetDir = path.resolve(opts.targetDir || process.cwd());
+  const action = opts._[1] && opts._[1] !== "update" ? null : "update";
+  if (!action) throw new Error(`未知的 agents 子命令：${opts._[1]}（可用：update）`);
+  const ides = opts.ide ? parseIdeList(opts.ide) : [];
+  const res = writeAgentRules(targetDir, { ides, projectName: path.basename(targetDir) });
+  emit(res, {
+    json: !!opts.json,
+    lines: [
+      `${statusBadge(true)} 已写入智能体规则（内容按平台编译器规则生成，AI 助手会据此生成与发布）：`,
+      ...res.written.map((w) => `  ${w.ide.padEnd(10)} ${w.action.padEnd(9)} ${path.join(res.targetDir, w.file)}`),
+      color.dim("  首次创建后建议在编辑器里重开一次会话，让智能体读到规则；之后 maker agents 可随时更新"),
+    ],
+  });
   return 0;
 }
 

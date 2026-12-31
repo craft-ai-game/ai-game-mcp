@@ -22,7 +22,9 @@ const HELP = `Craft AI Game Maker · 本地开发 CLI / MCP
   logout                                                清除本地设备令牌
   whoami                                                查看当前登录账号与令牌有效期
   init [--ide cursor,claude,codex,kimi,codebuddy] [--new --name 名称] [--project-id id] [--target-dir 目录]
-                                                        一条命令完成：登录 → 选/建项目 → 绑定目录 → 拉项目 → 装 dev kit → 写 MCP 配置 → 基础验证
+                                                        一条命令完成：登录 → 选/建项目 → 绑定目录 → 拉项目 → 装 dev kit → 写智能体规则 → 写 MCP 配置 → 基础验证
+  agents [update] [--ide cursor,claude,codex] [--target-dir 目录]
+                                                        写/更新智能体规则（AGENTS.md + Claude/Gemini/Cursor/Trae 等原生规则文件）
   doctor [--target-dir 目录]                            体检：令牌、网关、绑定、工程约束、dev kit、平台项目与发布状态
 
 项目与开发：
@@ -140,6 +142,10 @@ async function dispatch(command: string, opts: CliOptions): Promise<number | nul
     case "install": {
       const { cmdInstall } = await import("./commands/project.js");
       return cmdInstall(opts);
+    }
+    case "agents": {
+      const { cmdAgents } = await import("./commands/project.js");
+      return cmdAgents(opts);
     }
     case "mcp": {
       const { cmdMcp } = await import("./commands/project.js");
