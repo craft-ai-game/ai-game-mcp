@@ -184,7 +184,7 @@ export async function cmdInit(opts: CliOptions): Promise<number> {
     }
     record("mcp", true, `已写入 MCP 配置：${written.map((w) => `${w.ide}→${w.file}`).join("；")}`);
   } else {
-    record("mcp", true, "未指定 IDE，跳过 MCP 配置（之后可运行 maker mcp install --ide cursor,claude,codex）");
+    record("mcp", true, "未指定 IDE，跳过 MCP 配置（之后可运行 maker mcp install --ide cursor,claude,codex,kimi,codebuddy）");
   }
 
   // ---------- 7. 基础验证 ----------

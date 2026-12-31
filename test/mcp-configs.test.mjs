@@ -27,6 +27,19 @@ test("parseIdeList：别名、空白、去重、all", () => {
   assert.throws(() => parseIdeList("cursor,unknown-ide"), /不支持的 IDE/);
 });
 
+test("parseIdeList：国产智能体与国际 CLI 的别名", () => {
+  assert.deepEqual(parseIdeList("kimi-code,kimicode,kimi"), ["kimi"]);
+  assert.deepEqual(parseIdeList("minimax-code,mcode,minimax"), ["minimax"]);
+  assert.deepEqual(parseIdeList("codebuddy-code"), ["codebuddy"]);
+  assert.deepEqual(parseIdeList("qodercli"), ["qoder"]);
+  assert.deepEqual(parseIdeList("zai-code,zcode"), ["zcode"]);
+  assert.deepEqual(parseIdeList("dsh,deepseek-harness,deepseek"), ["deepseek"]);
+  assert.deepEqual(parseIdeList("workbuddy"), ["workbuddy"]);
+  assert.deepEqual(parseIdeList("gemini-cli,gemini"), ["gemini"]);
+  assert.deepEqual(parseIdeList("opencode"), ["opencode"]);
+  assert.deepEqual(parseIdeList("copilot-cli,copilot"), ["copilot"]);
+});
+
 test("ideTargets：各 IDE 的配置文件位置与格式", () => {
   const targetDir = "/proj";
   const home = "/home/u";
@@ -40,6 +53,28 @@ test("ideTargets：各 IDE 的配置文件位置与格式", () => {
   assert.deepEqual(pick("vscode", "project"), { file: path.join(targetDir, ".vscode", "mcp.json"), format: "json-vscode" });
   assert.equal(pick("windsurf", "project").file, path.join(home, ".codeium", "windsurf", "mcp_config.json"));
   assert.equal(pick("trae", "project").file, path.join(targetDir, ".trae", "mcp.json"));
+  // 新增客户端：国产智能体
+  assert.deepEqual(pick("kimi", "project"), { file: path.join(targetDir, ".kimi", "mcp.json"), format: "json-mcpServers" });
+  assert.equal(pick("kimi", "global").file, path.join(home, ".kimi", "mcp.json"));
+  assert.equal(pick("minimax", "project").file, path.join(targetDir, ".mcp.json"));
+  assert.equal(pick("minimax", "global").file, path.join(home, ".minimax", "mcp.json"));
+  assert.equal(pick("codebuddy", "project").file, path.join(targetDir, ".mcp.json"));
+  assert.equal(pick("codebuddy", "global").file, path.join(home, ".codebuddy", ".mcp.json"));
+  assert.equal(pick("qoder", "project").file, path.join(targetDir, ".mcp.json"));
+  assert.equal(pick("qoder", "global").file, path.join(home, ".qoder", "settings.json"));
+  assert.deepEqual(pick("zcode", "project"), { file: path.join(targetDir, ".zcode", "config.json"), format: "json-zcode" });
+  assert.equal(pick("zcode", "global").file, path.join(home, ".zcode", "cli", "config.json"));
+  assert.deepEqual(pick("deepseek", "project"), { file: path.join(targetDir, ".dsh", "cordis.patch.yml"), format: "yaml-dsh" });
+  assert.equal(pick("deepseek", "global").file, path.join(home, ".dsh", "cordis.patch.yml"));
+  assert.equal(pick("workbuddy", "project").file, path.join(home, ".workbuddy", "mcp.json"));
+  assert.equal(pick("workbuddy", "global").file, path.join(home, ".workbuddy", "mcp.json"));
+  // 新增客户端：国际 CLI
+  assert.deepEqual(pick("gemini", "project"), { file: path.join(targetDir, ".gemini", "settings.json"), format: "json-mcpServers" });
+  assert.equal(pick("gemini", "global").file, path.join(home, ".gemini", "settings.json"));
+  assert.deepEqual(pick("opencode", "project"), { file: path.join(targetDir, "opencode.json"), format: "json-opencode" });
+  assert.equal(pick("opencode", "global").file, path.join(home, ".config", "opencode", "opencode.json"));
+  assert.deepEqual(pick("copilot", "project"), { file: path.join(targetDir, ".copilot", "mcp-config.json"), format: "json-mcpServers" });
+  assert.equal(pick("copilot", "global").file, path.join(home, ".copilot", "mcp-config.json"));
 });
 
 test("serverCommand：默认走 npx，开发态走本机 node + bin，apiBase 写进 env", () => {
@@ -158,6 +193,117 @@ test("writeIdeConfig：坏 JSON 抛错且不修改原文件", () => {
   }
 });
 
+test("writeIdeConfig：zcode 嵌套 mcp.servers、opencode 的 mcp 键，幂等且保留其它配置", () => {
+  const dir = makeTempDir("maker-ide-");
+  try {
+    const [z1] = writeIdeConfig("zcode", { targetDir: dir, apiBase: "http://127.0.0.1:8080" });
+    assert.equal(z1.action, "created");
+    assert.equal(z1.file, path.join(dir, ".zcode", "config.json"));
+    const zdoc = JSON.parse(fs.readFileSync(z1.file, "utf8"));
+    assert.equal(zdoc.mcp.servers["craft-ai-game"].command, "npx");
+    zdoc.model = "glm-5";
+    fs.writeFileSync(z1.file, JSON.stringify(zdoc, null, 2) + "\n", "utf8");
+    const [z2] = writeIdeConfig("zcode", { targetDir: dir, apiBase: "http://127.0.0.1:8080" });
+    assert.equal(z2.action, "unchanged");
+    const zdoc2 = JSON.parse(fs.readFileSync(z2.file, "utf8"));
+    assert.equal(zdoc2.model, "glm-5", "其它顶层键保留");
+    assert.deepEqual(zdoc2.mcp.servers["craft-ai-game"].args, ["-y", "@craft-ai-game/maker", "mcp", "serve"]);
+
+    const [o1] = writeIdeConfig("opencode", { targetDir: dir, apiBase: "http://127.0.0.1:8080" });
+    assert.equal(o1.action, "created");
+    assert.equal(o1.file, path.join(dir, "opencode.json"));
+    const odoc = JSON.parse(fs.readFileSync(o1.file, "utf8"));
+    const oe = odoc.mcp["craft-ai-game"];
+    assert.equal(oe.type, "local");
+    assert.deepEqual(oe.command, ["npx", "-y", "@craft-ai-game/maker", "mcp", "serve"]);
+    assert.deepEqual(oe.environment, { CRAFT_AI_GAME_API_BASE: "http://127.0.0.1:8080" });
+    const [o2] = writeIdeConfig("opencode", { targetDir: dir, apiBase: "http://127.0.0.1:8080" });
+    assert.equal(o2.action, "unchanged");
+  } finally {
+    removeDir(dir);
+  }
+});
+
+test("writeIdeConfig：deepseek(DSH) 写 cordis.patch.yml，追加/替换同名块、保留其它内容", () => {
+  const dir = makeTempDir("maker-ide-");
+  const home = makeTempDir("maker-home3-");
+  try {
+    const [d1] = writeIdeConfig("deepseek", { targetDir: dir, home, apiBase: "http://127.0.0.1:8080" });
+    assert.equal(d1.action, "created");
+    assert.equal(d1.file, path.join(dir, ".dsh", "cordis.patch.yml"));
+    let text = fs.readFileSync(d1.file, "utf8");
+    assert.match(text, /^- insert:$/m);
+    assert.match(text, /serverName: craft-ai-game$/m);
+    assert.match(text, /command: npx$/m);
+    assert.match(text, /- '-y'$/m, "以 - 开头的参数要加引号");
+    assert.match(text, /CRAFT_AI_GAME_API_BASE: 'http:\/\/127\.0\.0\.1:8080'$/m);
+
+    // 已有其它配置：追加且原样保留
+    const existing = "- insert:\n  - id: other-loader\n    name: some-plugin\n";
+    fs.mkdirSync(path.join(dir, ".dsh"), { recursive: true });
+    fs.writeFileSync(d1.file, existing, "utf8");
+    const [d2] = writeIdeConfig("deepseek", { targetDir: dir, home, apiBase: "http://127.0.0.1:8080" });
+    assert.equal(d2.action, "updated");
+    text = fs.readFileSync(d2.file, "utf8");
+    assert.ok(text.startsWith(existing.trimEnd()));
+    assert.match(text, /id: other-loader/);
+    assert.match(text, /serverName: craft-ai-game/);
+
+    // 再次写入：替换同名块而不是重复追加
+    const [d3] = writeIdeConfig("deepseek", { targetDir: dir, home, apiBase: "http://gw:9000" });
+    assert.equal(d3.action, "updated");
+    text = fs.readFileSync(d3.file, "utf8");
+    assert.equal(text.match(/serverName: craft-ai-game/g).length, 1);
+    assert.match(text, /CRAFT_AI_GAME_API_BASE: 'http:\/\/gw:9000'/);
+    assert.match(text, /id: other-loader/, "其它 loader 块保留");
+
+    // 全局作用域写 ~/.dsh/cordis.patch.yml
+    const [d4] = writeIdeConfig("deepseek", { targetDir: dir, home, scope: "global" });
+    assert.equal(d4.file, path.join(home, ".dsh", "cordis.patch.yml"));
+  } finally {
+    removeDir(dir);
+    removeDir(home);
+  }
+});
+
+test("writeIdeConfig：kimi/codebuddy/qoder/gemini/copilot 的用户级与工程级落点", () => {
+  const dir = makeTempDir("maker-ide-");
+  const home = makeTempDir("maker-home4-");
+  try {
+    const cases = [
+      ["kimi", path.join(dir, ".kimi", "mcp.json"), path.join(home, ".kimi", "mcp.json")],
+      ["minimax", path.join(dir, ".mcp.json"), path.join(home, ".minimax", "mcp.json")],
+      ["codebuddy", path.join(dir, ".mcp.json"), path.join(home, ".codebuddy", ".mcp.json")],
+      ["qoder", path.join(dir, ".mcp.json"), path.join(home, ".qoder", "settings.json")],
+      ["gemini", path.join(dir, ".gemini", "settings.json"), path.join(home, ".gemini", "settings.json")],
+      ["copilot", path.join(dir, ".copilot", "mcp-config.json"), path.join(home, ".copilot", "mcp-config.json")],
+      ["workbuddy", path.join(home, ".workbuddy", "mcp.json"), path.join(home, ".workbuddy", "mcp.json")],
+    ];
+    for (const [ide, projectFile, globalFile] of cases) {
+      const ideDir = path.join(dir, ide);
+      const pf = projectFile.startsWith(home) ? projectFile : path.join(ideDir, path.relative(dir, projectFile));
+      const [p] = writeIdeConfig(ide, { targetDir: ideDir, home, scope: "project" });
+      assert.equal(p.file, pf, `${ide} 工程级落点`);
+      assert.equal(p.action, "created");
+      const [g] = writeIdeConfig(ide, { targetDir: ideDir, home, scope: "global" });
+      assert.equal(g.file, globalFile, `${ide} 用户级落点`);
+      assert.equal(readServerEntry(ide, { targetDir: ideDir, home, scope: "project" }).exists, true);
+    }
+    // gemini 全局写 settings.json 时保留已有设置
+    const settingsFile = path.join(home, ".gemini", "settings.json");
+    fs.writeFileSync(settingsFile, JSON.stringify({ theme: "dark", mcpServers: { other: { command: "x" } } }, null, 2), "utf8");
+    const [g2] = writeIdeConfig("gemini", { targetDir: dir, home, scope: "global" });
+    assert.equal(g2.action, "updated");
+    const doc = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+    assert.equal(doc.theme, "dark");
+    assert.deepEqual(doc.mcpServers.other, { command: "x" });
+    assert.equal(doc.mcpServers["craft-ai-game"].command, "npx");
+  } finally {
+    removeDir(dir);
+    removeDir(home);
+  }
+});
+
 test("writeIdeConfig：codex 写 TOML；windsurf 只认全局目录；trae 写工程目录", () => {
   const dir = makeTempDir("maker-ide-");
   const home = makeTempDir("maker-home2-");
@@ -183,10 +329,11 @@ test("writeIdeConfig：codex 写 TOML；windsurf 只认全局目录；trae 写�
 
 test("MCP 配置里绝不出现设备令牌或凭证文件内容", () => {
   const dir = makeTempDir("maker-ide-");
+  const home = makeTempDir("maker-home5-");
   try {
     const secret = "eyJhbGciOiJIUzI1NiJ9.SUPER_SECRET_PAYLOAD.signature";
     const token = { accessToken: secret };
-    const results = SUPPORTED_IDES.map((ide) => writeIdeConfig(ide, { targetDir: dir, apiBase: "http://127.0.0.1:8080" })[0]);
+    const results = SUPPORTED_IDES.map((ide) => writeIdeConfig(ide, { targetDir: dir, home, apiBase: "http://127.0.0.1:8080" })[0]);
     for (const r of results) {
       const text = fs.readFileSync(r.file, "utf8");
       assert.ok(!text.includes(secret) && !text.includes(token.accessToken), `${r.ide} 配置不应包含令牌`);
@@ -194,6 +341,7 @@ test("MCP 配置里绝不出现设备令牌或凭证文件内容", () => {
     }
   } finally {
     removeDir(dir);
+    removeDir(home);
   }
 });
 
@@ -222,6 +370,26 @@ test("readServerEntry：未配置 / 配置正确 / 坏文件", () => {
     const codex = readServerEntry("codex", { targetDir: dir });
     assert.equal(codex.exists, true);
     assert.match(codex.entry, /\[mcp_servers\.craft-ai-game\]/);
+
+    writeIdeConfig("zcode", { targetDir: dir });
+    const zcode = readServerEntry("zcode", { targetDir: dir });
+    assert.equal(zcode.exists, true);
+    assert.equal(zcode.entry.command, "npx");
+
+    writeIdeConfig("opencode", { targetDir: dir });
+    const opencode = readServerEntry("opencode", { targetDir: dir });
+    assert.equal(opencode.exists, true);
+    assert.deepEqual(opencode.entry.command, ["npx", "-y", "@craft-ai-game/maker", "mcp", "serve"]);
+
+    writeIdeConfig("deepseek", { targetDir: dir });
+    const dsh = readServerEntry("deepseek", { targetDir: dir });
+    assert.equal(dsh.exists, true);
+    assert.match(dsh.entry, /serverName: craft-ai-game/);
+
+    // DSH 文件里没有本服务时判定为未配置
+    fs.mkdirSync(path.join(dir, ".dsh"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".dsh", "cordis.patch.yml"), "- insert:\n  - id: other\n    name: x\n", "utf8");
+    assert.equal(readServerEntry("deepseek", { targetDir: dir }).exists, false);
   } finally {
     removeDir(dir);
   }

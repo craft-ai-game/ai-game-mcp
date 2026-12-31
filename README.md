@@ -1,6 +1,6 @@
 # Craft AI Game Maker · `@craft-ai-game/maker`
 
-Craft AI Game 平台的**本地开发 CLI / MCP**：在你自己习惯的 AI 编辑器（Cursor / Claude Code / Codex / VS Code / Windsurf / Trae）和本地模型里开发游戏，完成后一条命令校验、上传编译并提交发布。
+Craft AI Game 平台的**本地开发 CLI / MCP**：在你自己习惯的 AI 编辑器（Cursor / Claude Code / Codex / VS Code / Windsurf / Gemini CLI / OpenCode / Copilot CLI，以及 Trae、Kimi Code、MiniMax Code、CodeBuddy、Qoder、ZCode、DeepSeek Harness、WorkBuddy 等国产智能体）和本地模型里开发游戏，完成后一条命令校验、上传编译并提交发布。
 
 - npm 包：`@craft-ai-game/maker`（bin 命令 `maker`，Node ≥ 18）
 - 仓库：`craft-ai-game/ai-game-mcp`
@@ -12,7 +12,7 @@ Craft AI Game 平台的**本地开发 CLI / MCP**：在你自己习惯的 AI 编
 |---|---|
 | **本地开发 CLI / MCP** | `npx -y @craft-ai-game/maker init` 一条命令完成**登录、拉项目、装 dev kit、写 MCP 配置、基础验证** |
 | **发布能力** | `maker publish`（或 MCP 工具 `publish_project`）：本地校验 → 上传源码触发平台编译 → 检查构建 `SUCCESS` → 提交发布审核（待审核） |
-| **IDE 接入** | `maker mcp install --ide cursor,claude,codex`（或 `--ide all`），写入各编辑器 MCP 配置，只写启动命令不含令牌 |
+| **IDE 接入** | `maker mcp install --ide cursor,claude,codex,kimi,codebuddy`（或 `--ide all` 全部 16 个客户端），写入各编辑器 MCP 配置，只写启动命令不含令牌 |
 | **MCP 标准套件** | `maker mcp serve` 注册 6 个工具：`list_projects` / `pull_project` / `get_devkit` / `validate_artifact` / `publish_project` / `get_status` |
 | **自检与体检** | `maker mcp verify`（真实 MCP 握手 + tools/list + 一次只读调用）、`maker doctor`、`maker validate`（与平台编译器同一套规则） |
 | **机器可读** | 所有命令支持 `--json`，输出统一 `{ ok, ... }`，退出码 `0` 成功 / `1` 失败 |
@@ -24,6 +24,9 @@ Craft AI Game 平台的**本地开发 CLI / MCP**：在你自己习惯的 AI 编
 ```bash
 # 在任意空目录里，一条命令完成初始化（交互式输入账号密码、选择/新建项目、选择 IDE）
 npx -y @craft-ai-game/maker init --ide cursor,claude,codex
+
+# 国产智能体一样一句话接入（Trae / Kimi Code / MiniMax Code / CodeBuddy / Qoder / ZCode / DeepSeek Harness / WorkBuddy）
+npx -y @craft-ai-game/maker init --ide trae,kimi,codebuddy,qoder,zcode
 
 # 改代码（src/main.ts 是入口），本地校验
 npx -y @craft-ai-game/maker validate
@@ -61,7 +64,7 @@ maker init --ide cursor,claude,codex
 
 ```bash
 maker init --ide cursor,claude,codex          # 写工程级 MCP 配置
-maker init --ide all --global                 # 写用户级配置（cursor / claude / codex 支持）
+maker init --ide all --global                 # 写用户级配置（全部客户端；仅 vscode/trae/opencode 工程级生效）
 maker init --new --name 我的小游戏             # 新建项目并绑定当前目录
 maker init --project-id 154 --target-dir ./my-game
 maker init --username alice --password '***' --json   # 非交互（CI / 脚本），输出结构化 JSON
@@ -89,7 +92,7 @@ maker login [--username u --password p] [--api-base url]   用户名密码换 30
 maker logout                                               清除本地设备令牌
 maker whoami                                               查看当前登录账号与令牌有效期
 
-maker init [--ide cursor,claude,codex] [--new --name 名称] [--project-id id] [--target-dir 目录]
+maker init [--ide cursor,claude,codex,kimi,codebuddy] [--new --name 名称] [--project-id id] [--target-dir 目录]
 maker doctor [--target-dir 目录]                            体检：令牌、网关、绑定、工程约束、dev kit、平台项目与发布状态
 
 maker projects | ls                                        列出平台项目（含发布状态、当前目录绑定标记）
@@ -101,9 +104,10 @@ maker preview [--project-id id] [--artifact-id id]         打印最近产物的
 maker publish [--project-id id] [--category pet] [--title 标题] [--target-dir 目录]
 
 maker mcp serve                                           启动 MCP stdio server
-maker mcp install --ide cursor,claude,codex [--global]    写入 IDE MCP 配置（只写启动命令，不写令牌）
+maker mcp install --ide cursor,claude,codex,kimi,codebuddy [--global]
+                                                           写入 IDE MCP 配置（只写启动命令，不写令牌）
 maker mcp verify [--ide all]                               MCP 握手自检（tools/list + 一次只读调用）
-maker install --ide cursor,claude,codex                   mcp install 的别名（默认 cursor,claude）
+maker install --ide cursor,claude,codex,kimi,codebuddy     mcp install 的别名（默认 cursor,claude）
 ```
 
 通用选项：`--json`、`--target-dir <目录>`（默认当前目录）、`--api-base <url>`、`-h, --help`、`-v, --version`。
@@ -135,11 +139,12 @@ maker doctor
 
 ```bash
 maker mcp install --ide cursor,claude,codex           # 工程级（默认），写进当前目录
+maker mcp install --ide kimi,codebuddy,qoder,zcode    # 国产智能体：Kimi Code / CodeBuddy / Qoder / ZCode
 maker mcp install --ide cursor,claude,codex --global  # 用户级，本机所有工程生效
-maker mcp install --ide all                           # 6 个客户端全部写入
+maker mcp install --ide all                           # 全部 16 个客户端写入
 ```
 
-服务名固定为 `craft-ai-game`。命令是幂等的：重复执行结果为 `unchanged`；写入已有 JSON 配置时只合并 `mcpServers.craft-ai-game`，不会动其他 server；已有文件不是合法 JSON 会拒绝覆盖并报错。Codex 的 `config.toml` 只维护 `[mcp_servers.craft-ai-game]` 段，其余内容原样保留。
+服务名固定为 `craft-ai-game`。命令是幂等的：重复执行结果为 `unchanged`；写入已有 JSON 配置时只合并 `mcpServers.craft-ai-game`，不会动其他 server；已有文件不是合法 JSON 会拒绝覆盖并报错。Codex 的 `config.toml` 只维护 `[mcp_servers.craft-ai-game]` 段，DeepSeek Harness 的 `cordis.patch.yml` 只替换 `serverName: craft-ai-game` 的补丁块，其余内容原样保留。
 
 | 客户端 | `--global` 不传（工程级） | `--global`（用户级） |
 |---|---|---|
@@ -149,10 +154,20 @@ maker mcp install --ide all                           # 6 个客户端全部写�
 | `vscode`（别名 `vscode-insiders`） | `<工程>/.vscode/mcp.json` | 仅工程级 |
 | `windsurf` | `~/.codeium/windsurf/mcp_config.json`（始终用户级） | 同左 |
 | `trae` | `<工程>/.trae/mcp.json` | 仅工程级 |
+| `kimi`（别名 `kimi-code`、`kimicode`） | `<工程>/.kimi/mcp.json` | `~/.kimi/mcp.json` |
+| `minimax`（别名 `minimax-code`、`mcode`） | `<工程>/.mcp.json` | `~/.minimax/mcp.json` |
+| `codebuddy`（别名 `codebuddy-code`） | `<工程>/.mcp.json` | `~/.codebuddy/.mcp.json` |
+| `qoder`（别名 `qodercli`） | `<工程>/.mcp.json` | `~/.qoder/settings.json`（合并 `mcpServers` 键） |
+| `zcode`（别名 `zai-code`） | `<工程>/.zcode/config.json` | `~/.zcode/cli/config.json`（嵌套 `mcp.servers`） |
+| `deepseek`（别名 `dsh`、`deepseek-harness`） | `<工程>/.dsh/cordis.patch.yml` | `~/.dsh/cordis.patch.yml` |
+| `workbuddy` | `~/.workbuddy/mcp.json`（始终用户级） | 同左 |
+| `gemini`（别名 `gemini-cli`） | `<工程>/.gemini/settings.json` | `~/.gemini/settings.json`（合并 `mcpServers` 键） |
+| `opencode` | `<工程>/opencode.json` | `~/.config/opencode/opencode.json`（`mcp` 键 + `command` 数组） |
+| `copilot`（别名 `copilot-cli`） | `<工程>/.copilot/mcp-config.json` | `~/.copilot/mcp-config.json` |
 
 ### 2. 写入的内容
 
-JSON 客户端（Cursor / Claude / VS Code / Windsurf / Trae）：
+JSON 客户端（Cursor / Claude / Kimi Code / MiniMax Code / CodeBuddy / Qoder / Gemini CLI / Copilot CLI / WorkBuddy / Windsurf / Trae）：
 
 ```json
 {
@@ -177,6 +192,33 @@ args = ["-y", "@craft-ai-game/maker", "mcp", "serve"]
 
 [mcp_servers.craft-ai-game.env]
 CRAFT_AI_GAME_API_BASE = "http://127.0.0.1:8080"
+```
+
+- ZCode（嵌套 `mcp.servers`）与 OpenCode（`mcp` 键 + `command` 数组）的形状：
+
+```jsonc
+// ZCode：.zcode/config.json / ~/.zcode/cli/config.json
+{ "mcp": { "servers": { "craft-ai-game": { "command": "npx", "args": ["-y", "@craft-ai-game/maker", "mcp", "serve"] } } } }
+
+// OpenCode：opencode.json / ~/.config/opencode/opencode.json
+{ "mcp": { "craft-ai-game": { "type": "local", "command": ["npx", "-y", "@craft-ai-game/maker", "mcp", "serve"] } } }
+```
+
+- DeepSeek Harness（DSH）的 `cordis.patch.yml` 形状（stdio 一条补丁块）：
+
+```yaml
+- insert:
+  - id: mcp-craft-ai-game
+    name: '@deepseek-ai/dsh-mcp-client'
+    config:
+      serverName: craft-ai-game
+      transport: stdio
+      command: npx
+      args:
+        - '-y'
+        - '@craft-ai-game/maker'
+        - mcp
+        - serve
 ```
 
 - **本机开发态**：先 `npm run build`，再设置 `CRAFT_AI_GAME_MAKER_BIN=<仓库>/bin/maker.js` 后执行 `mcp install`，写入的条目是 `{"command":"<node 可执行文件>","args":["<bin/maker.js>","mcp","serve"]}`，指向本机正在改的代码而不是 npm 上的包。
@@ -455,7 +497,7 @@ test/                         单测（node --test，import dist/ 编译产物�
 | 平台返回 403 `ADMIN_NOT_ALLOWED` | ADMIN 账号不能签发 CLI 令牌，请用 DEVELOPER 账号 |
 | `未知命令：xxx` | `maker --help` 查看可用命令（没有 `register` 子命令，注册走平台网页） |
 | `缺少项目 ID：请先 maker init / maker pull 绑定项目，或传 --project-id` | 在当前目录执行 `maker init` / `maker pull --project-id <id>`，或命令行显式传 `--project-id` |
-| `没有指定 IDE` / `不支持的 IDE/客户端` | `--ide` 可选：`cursor,claude,codex,vscode,windsurf,trae` 或 `all` |
+| `没有指定 IDE` / `不支持的 IDE/客户端` | `--ide` 可选：`cursor,claude,codex,vscode,windsurf,trae,kimi,minimax,codebuddy,qoder,zcode,deepseek,workbuddy,gemini,opencode,copilot` 或 `all`（落点见「MCP 接入」表格） |
 | `存在多个可发布标签（a, b），请用 --category 显式指定` | 加 `--category <分类键>` |
 | MCP 客户端里工具调用报未登录 | 先在终端完成 `maker login`；IDE 拉起的是同一个本机凭证 |
 | 改了代码但 MCP 客户端仍跑旧版 | `mcp install` 默认写 `npx -y @craft-ai-game/maker`，npx 会缓存包；本机开发可设 `CRAFT_AI_GAME_MAKER_BIN` 重新 `mcp install` 直连本地 `bin/maker.js` |

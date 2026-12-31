@@ -14,17 +14,60 @@ export const IDE_ALIASES: Record<string, string> = {
   "vscode-insiders": "vscode",
   windsurf: "windsurf",
   trae: "trae",
+  // 国产智能体
+  kimi: "kimi",
+  "kimi-code": "kimi",
+  kimicode: "kimi",
+  minimax: "minimax",
+  "minimax-code": "minimax",
+  mcode: "minimax",
+  codebuddy: "codebuddy",
+  "codebuddy-code": "codebuddy",
+  qoder: "qoder",
+  qodercli: "qoder",
+  zcode: "zcode",
+  "zai-code": "zcode",
+  deepseek: "deepseek",
+  dsh: "deepseek",
+  "deepseek-harness": "deepseek",
+  workbuddy: "workbuddy",
+  // 国际主流 CLI
+  gemini: "gemini",
+  "gemini-cli": "gemini",
+  opencode: "opencode",
+  copilot: "copilot",
+  "copilot-cli": "copilot",
 };
 
-export const SUPPORTED_IDES = ["cursor", "claude", "codex", "vscode", "windsurf", "trae"];
+// 国产：kimi(Kimi Code) / minimax(MiniMax Code) / codebuddy(CodeBuddy Code) / qoder(Qoder CLI) /
+//       zcode(ZCode·智谱) / deepseek(DeepSeek Harness) / workbuddy(WorkBuddy)
+// 国际：gemini(Gemini CLI) / opencode(OpenCode) / copilot(Copilot CLI)
+export const SUPPORTED_IDES = [
+  "cursor",
+  "claude",
+  "codex",
+  "vscode",
+  "windsurf",
+  "trae",
+  "kimi",
+  "minimax",
+  "codebuddy",
+  "qoder",
+  "zcode",
+  "deepseek",
+  "workbuddy",
+  "gemini",
+  "opencode",
+  "copilot",
+];
 
 export const SERVER_NAME = "craft-ai-game";
 
-export type IdeName = "cursor" | "claude" | "codex" | "vscode" | "windsurf" | "trae";
+export type IdeName = string;
 
 export interface IdeTarget {
   file: string;
-  format: "json-mcpServers" | "json-vscode" | "toml-codex";
+  format: "json-mcpServers" | "json-vscode" | "toml-codex" | "json-zcode" | "json-opencode" | "yaml-dsh";
 }
 
 export interface IdeTargetOptions {
@@ -110,6 +153,54 @@ export function ideTargets(ide: string, { targetDir, home = os.homedir(), scope 
       return [{ file: path.join(home, ".codeium", "windsurf", "mcp_config.json"), format: "json-mcpServers" }];
     case "trae":
       return [{ file: path.join(targetDir, ".trae", "mcp.json"), format: "json-mcpServers" }];
+    case "kimi":
+      // Kimi Code CLI（月之暗面）：用户级 ~/.kimi/mcp.json（kimi mcp add 的落点），工程级 .kimi/mcp.json
+      return scope === "global"
+        ? [{ file: path.join(home, ".kimi", "mcp.json"), format: "json-mcpServers" }]
+        : [{ file: path.join(targetDir, ".kimi", "mcp.json"), format: "json-mcpServers" }];
+    case "minimax":
+      // MiniMax Code：用户级 ~/.minimax/mcp.json，工程级沿用通用 .mcp.json（官方支持工作区 .mcp.json）
+      return scope === "global"
+        ? [{ file: path.join(home, ".minimax", "mcp.json"), format: "json-mcpServers" }]
+        : [{ file: path.join(targetDir, ".mcp.json"), format: "json-mcpServers" }];
+    case "codebuddy":
+      // CodeBuddy Code（腾讯）：工程级 .mcp.json（官方推荐位置），用户级 ~/.codebuddy/.mcp.json
+      return scope === "global"
+        ? [{ file: path.join(home, ".codebuddy", ".mcp.json"), format: "json-mcpServers" }]
+        : [{ file: path.join(targetDir, ".mcp.json"), format: "json-mcpServers" }];
+    case "qoder":
+      // Qoder CLI（阿里）：工程级 .mcp.json，用户级 ~/.qoder/settings.json（写 mcpServers 键）
+      return scope === "global"
+        ? [{ file: path.join(home, ".qoder", "settings.json"), format: "json-mcpServers" }]
+        : [{ file: path.join(targetDir, ".mcp.json"), format: "json-mcpServers" }];
+    case "zcode":
+      // ZCode（智谱 z.ai）：原生配置 mcp.servers 嵌套键；工程级 .zcode/config.json，用户级 ~/.zcode/cli/config.json
+      return scope === "global"
+        ? [{ file: path.join(home, ".zcode", "cli", "config.json"), format: "json-zcode" }]
+        : [{ file: path.join(targetDir, ".zcode", "config.json"), format: "json-zcode" }];
+    case "deepseek":
+      // DeepSeek Harness（DSH）：MCP 以 cordis.patch.yml 的 insert 补丁行配置
+      return scope === "global"
+        ? [{ file: path.join(home, ".dsh", "cordis.patch.yml"), format: "yaml-dsh" }]
+        : [{ file: path.join(targetDir, ".dsh", "cordis.patch.yml"), format: "yaml-dsh" }];
+    case "workbuddy":
+      // WorkBuddy：统一用户级 ~/.workbuddy/mcp.json
+      return [{ file: path.join(home, ".workbuddy", "mcp.json"), format: "json-mcpServers" }];
+    case "gemini":
+      // Gemini CLI：settings.json 里的 mcpServers 键；工程级 .gemini/settings.json，用户级 ~/.gemini/settings.json
+      return scope === "global"
+        ? [{ file: path.join(home, ".gemini", "settings.json"), format: "json-mcpServers" }]
+        : [{ file: path.join(targetDir, ".gemini", "settings.json"), format: "json-mcpServers" }];
+    case "opencode":
+      // OpenCode：mcp 键（type/command 数组/environment）；工程级 opencode.json，用户级 ~/.config/opencode/opencode.json
+      return scope === "global"
+        ? [{ file: path.join(home, ".config", "opencode", "opencode.json"), format: "json-opencode" }]
+        : [{ file: path.join(targetDir, "opencode.json"), format: "json-opencode" }];
+    case "copilot":
+      // GitHub Copilot CLI：工程级 .copilot/mcp-config.json，用户级 ~/.copilot/mcp-config.json
+      return scope === "global"
+        ? [{ file: path.join(home, ".copilot", "mcp-config.json"), format: "json-mcpServers" }]
+        : [{ file: path.join(targetDir, ".copilot", "mcp-config.json"), format: "json-mcpServers" }];
     default:
       throw new Error(`不支持的 IDE/客户端：${ide}`);
   }
@@ -145,6 +236,12 @@ export function writeIdeConfig(ide: string, { targetDir, home, scope, apiBase, b
     let after: string;
     if (target.format === "json-mcpServers" || target.format === "json-vscode") {
       after = mergeJson(before, serverName, jsonEntry(ide, cmd), target.format === "json-vscode");
+    } else if (target.format === "json-zcode") {
+      after = mergeZcodeJson(before, serverName, jsonEntry(ide, cmd));
+    } else if (target.format === "json-opencode") {
+      after = mergeOpenCodeJson(before, serverName, cmd);
+    } else if (target.format === "yaml-dsh") {
+      after = mergeDshYaml(before, serverName, cmd);
     } else {
       after = mergeCodexToml(before, serverName, cmd);
     }
@@ -177,6 +274,97 @@ export function mergeJson(before: string | null, serverName: string, entry: Serv
   }
   doc[key][serverName] = next;
   return JSON.stringify(doc, null, 2) + "\n";
+}
+
+/** ZCode 的 config.json：MCP 在嵌套键 mcp.servers 下，其余内容（providers 等）原样保留。 */
+export function mergeZcodeJson(before: string | null, serverName: string, entry: ServerEntry): string {
+  let doc: Record<string, any> = {};
+  if (before && before.trim()) {
+    try {
+      doc = JSON.parse(before);
+    } catch (err: any) {
+      throw new Error(`现有配置不是合法 JSON，拒绝覆盖：${err.message}`);
+    }
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+      throw new Error("现有配置顶层不是 JSON 对象，拒绝覆盖");
+    }
+  }
+  if (!doc.mcp || typeof doc.mcp !== "object") doc.mcp = {};
+  if (!doc.mcp.servers || typeof doc.mcp.servers !== "object") doc.mcp.servers = {};
+  const existing = doc.mcp.servers[serverName];
+  if (JSON.stringify(existing) === JSON.stringify(entry)) {
+    return JSON.stringify(doc, null, 2) + "\n";
+  }
+  doc.mcp.servers[serverName] = entry;
+  return JSON.stringify(doc, null, 2) + "\n";
+}
+
+/** OpenCode 的 opencode.json：mcp 键下是 { type: "local", command: [命令, ...参数], environment }。 */
+export function mergeOpenCodeJson(before: string | null, serverName: string, cmd: ServerCommand): string {
+  const entry: Record<string, unknown> = { type: "local", command: [cmd.command, ...cmd.args] };
+  if (Object.keys(cmd.env || {}).length) entry.environment = { ...cmd.env };
+  let doc: Record<string, any> = {};
+  if (before && before.trim()) {
+    try {
+      doc = JSON.parse(before);
+    } catch (err: any) {
+      throw new Error(`现有配置不是合法 JSON，拒绝覆盖：${err.message}`);
+    }
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+      throw new Error("现有配置顶层不是 JSON 对象，拒绝覆盖");
+    }
+  }
+  if (!doc.mcp || typeof doc.mcp !== "object") doc.mcp = {};
+  const existing = doc.mcp[serverName];
+  if (JSON.stringify(existing) === JSON.stringify(entry)) {
+    return JSON.stringify(doc, null, 2) + "\n";
+  }
+  doc.mcp[serverName] = entry;
+  return JSON.stringify(doc, null, 2) + "\n";
+}
+
+/** DeepSeek Harness 的 cordis.patch.yml：每个 MCP 是一个 `- insert:` 补丁块，替换同名 serverName 的旧块，其余内容原样保留。 */
+export function mergeDshYaml(before: string | null, serverName: string, cmd: ServerCommand): string {
+  const block = [
+    "- insert:",
+    `  - id: mcp-${serverName}`,
+    `    name: '@deepseek-ai/dsh-mcp-client'`,
+    `    config:`,
+    `      serverName: ${yamlScalar(serverName)}`,
+    `      transport: stdio`,
+    `      command: ${yamlScalar(cmd.command)}`,
+    ...(cmd.args.length ? [`      args:`, ...cmd.args.map((a) => `        - ${yamlScalar(a)}`)] : [`      args: []`]),
+    ...(Object.keys(cmd.env || {}).length
+      ? [`      env:`, ...Object.entries(cmd.env).map(([k, v]) => `        ${yamlScalar(k)}: ${yamlScalar(v)}`)]
+      : []),
+  ].join("\n");
+
+  const text = before || "";
+  const lines = text.split(/\r?\n/);
+  const marker = `serverName: ${serverName}`;
+  const hit = lines.findIndex((l) => {
+    const t = l.trim();
+    return t === marker || t === `serverName: '${serverName}'` || t === `serverName: "${serverName}"`;
+  });
+  if (hit >= 0) {
+    // 找到旧块边界：向上到最近的 `- insert:` 行，向下到下一个 `- insert:` 行或文件尾
+    let start = hit;
+    while (start > 0 && !/^\s*-\s+insert:\s*$/.test(lines[start])) start--;
+    if (!/^\s*-\s+insert:\s*$/.test(lines[start])) start = hit;
+    let end = start + 1;
+    while (end < lines.length && !/^\s*-\s+insert:\s*$/.test(lines[end])) end++;
+    while (end > start + 1 && lines[end - 1].trim() === "") end--;
+    const next = [...lines.slice(0, start), ...block.split("\n"), ...lines.slice(end)].join("\n");
+    return next.endsWith("\n") ? next : next + "\n";
+  }
+  const trimmed = text.replace(/\s+$/, "");
+  return (trimmed ? trimmed + "\n\n" : "") + block + "\n";
+}
+
+/** YAML 标量：安全字面量原样输出，其余（含 - 开头、冒号、反斜杠路径等）单引号转义。 */
+function yamlScalar(v: string): string {
+  if (/^[A-Za-z0-9_][A-Za-z0-9_@./-]*$/.test(v)) return v;
+  return `'${v.replace(/'/g, "''")}'`;
 }
 
 /** Codex 的 config.toml：只维护 [mcp_servers.<name>] 这一段，其余内容原样保留。 */
@@ -223,9 +411,18 @@ export function readServerEntry(ide: string, { targetDir, home, scope }: IdeTarg
     const ok = new RegExp(`^\\[mcp_servers\\.${SERVER_NAME}\\]`, "m").test(raw);
     return { exists: ok, file: target.file, entry: ok ? raw : null };
   }
+  if (target.format === "yaml-dsh") {
+    const ok = new RegExp(`serverName:\\s*['"]?${SERVER_NAME}['"]?\\s*$`, "m").test(raw);
+    return { exists: ok, file: target.file, entry: ok ? raw : null };
+  }
   try {
     const doc = JSON.parse(raw);
-    const entry = doc?.mcpServers?.[SERVER_NAME] ?? null;
+    const entry =
+      target.format === "json-zcode"
+        ? doc?.mcp?.servers?.[SERVER_NAME] ?? null
+        : target.format === "json-opencode"
+          ? doc?.mcp?.[SERVER_NAME] ?? null
+          : doc?.mcpServers?.[SERVER_NAME] ?? null;
     return { exists: !!entry, file: target.file, entry };
   } catch {
     return { exists: false, file: target.file, entry: null };

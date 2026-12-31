@@ -21,7 +21,7 @@ const HELP = `Craft AI Game Maker · 本地开发 CLI / MCP
   login [--username u --password p] [--api-base url]   用户名密码换取 30 天设备令牌（存 ~/.craft-ai-game/credentials.json）
   logout                                                清除本地设备令牌
   whoami                                                查看当前登录账号与令牌有效期
-  init [--ide cursor,claude,codex] [--new --name 名称] [--project-id id] [--target-dir 目录]
+  init [--ide cursor,claude,codex,kimi,codebuddy] [--new --name 名称] [--project-id id] [--target-dir 目录]
                                                         一条命令完成：登录 → 选/建项目 → 绑定目录 → 拉项目 → 装 dev kit → 写 MCP 配置 → 基础验证
   doctor [--target-dir 目录]                            体检：令牌、网关、绑定、工程约束、dev kit、平台项目与发布状态
 
@@ -40,9 +40,10 @@ const HELP = `Craft AI Game Maker · 本地开发 CLI / MCP
 
 MCP：
   mcp serve                                             启动 MCP stdio server（供 Cursor / Claude Code / Codex 等启动）
-  mcp install --ide cursor,claude,codex [--global]      写入各 IDE 的 MCP 配置（只写启动命令，不写令牌）
+  mcp install --ide cursor,claude,codex,kimi,codebuddy [--global]
+                                                        写入各 IDE 的 MCP 配置（只写启动命令，不写令牌）
   mcp verify [--ide all]                                用真实 MCP 客户端做握手自检（tools/list + 一次只读调用）
-  install --ide cursor,claude,codex                      mcp install 的别名
+  install --ide cursor,claude,codex,kimi,codebuddy       mcp install 的别名
 
 通用选项：
   --json          输出机器可读 JSON（适合脚本 / AI 工具）

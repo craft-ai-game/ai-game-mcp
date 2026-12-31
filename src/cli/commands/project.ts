@@ -194,7 +194,7 @@ export interface InstallMcpOptions {
 /** `maker mcp install/verify` 与 `maker install` 共用：写各 IDE 的 MCP 配置。 */
 export function installMcpConfigs(ides: string | string[], { targetDir, apiBase, scope, binPath, global = false, json = false }: InstallMcpOptions) {
   const list = Array.isArray(ides) ? ides : parseIdeList(ides);
-  if (!list.length) throw new Error("没有指定 IDE：用 --ide cursor,claude,codex,vscode,windsurf,trae 或 --ide all");
+  if (!list.length) throw new Error("没有指定 IDE：用 --ide all，或 --ide cursor,claude,codex,kimi,codebuddy 等（全部可选见 README）");
   const results = [];
   for (const ide of list) {
     results.push(...writeIdeConfig(ide, { targetDir, scope: global ? "global" : scope || "project", apiBase, binPath }));
