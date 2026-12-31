@@ -55,6 +55,7 @@ maker init --ide cursor,claude,codex
 | `bind` | 写 `<目录>/.craft-ai-game/project.json` 绑定项目；交互模式下目录已绑别的项目会先确认 | — |
 | `pull` | 拉取该项目最近一次产物的源码写回目录；项目还没有产物则跳过（下一步装 dev kit 起新工程） | `--no-pull` |
 | `devkit` | 目录没有源码时安装 dev kit 模板工程（`src/main.ts`、`src/game/Game.ts`、`package.json`、`tsconfig.json`、`README.md`）；已有源码时只补 `.craft-ai-game/devkit.json`，不覆盖已有文件 | `--no-install` |
+| `agents` | 写智能体规则：工程根 `AGENTS.md`（平台编译器约束 + 「生成 → 校验 → 发布」标准流程）；接入 claude / gemini / copilot / cursor / trae / windsurf / codebuddy 时额外补各自原生规则文件，编辑器里的 AI 一进来就按平台规则生成与发布 | `--no-agents` |
 | `mcp` | 按 `--ide` 写入各编辑器的 MCP 配置（`--global` 写用户级）；未指定 IDE 则跳过并提示 `maker mcp install` | 不传 `--ide` |
 | `validate` | 本地按平台编译器规则校验并 esbuild 预编译一次 | `--no-verify` |
 | `platform` | 只读检查平台可达与可发布标签（`GET /api/user/catalog/islands`） | `--no-verify` |
@@ -108,6 +109,9 @@ maker mcp install --ide cursor,claude,codex,kimi,codebuddy [--global]
                                                            写入 IDE MCP 配置（只写启动命令，不写令牌）
 maker mcp verify [--ide all]                               MCP 握手自检（tools/list + 一次只读调用）
 maker install --ide cursor,claude,codex,kimi,codebuddy     mcp install 的别名（默认 cursor,claude）
+
+maker agents [update] [--ide cursor,claude,codex] [--target-dir 目录]
+                                                           写/更新智能体规则（AGENTS.md + 各编辑器原生规则文件）
 ```
 
 通用选项：`--json`、`--target-dir <目录>`（默认当前目录）、`--api-base <url>`、`-h, --help`、`-v, --version`。
@@ -245,6 +249,28 @@ maker mcp verify                 # 起真实 MCP 客户端：握手 → tools/li
 maker mcp verify --ide all       # 额外核对各 IDE 的配置文件里是否有 craft-ai-game 条目
 ```
 
+### 5. 智能体规则（让 AI 按平台规则生成与发布）
+
+MCP 只解决「工具能调到」，规则要靠工程里的规则文件：`maker init` 会自动写，也可以随时单独更新：
+
+```bash
+maker agents                     # 写/更新工程根 AGENTS.md（默认）
+maker agents --ide cursor,claude,codebuddy,trae   # 同时补接入了原生规则文件的智能体
+```
+
+| 文件 | 谁读 |
+|---|---|
+| `AGENTS.md`（恒写） | Codex / OpenCode / ZCode / Kimi Code / MiniMax Code / WorkBuddy / DeepSeek Harness 等，以及作为通用兜底 |
+| `CLAUDE.md` | Claude Code（`--ide claude`） |
+| `GEMINI.md` | Gemini CLI（`--ide gemini`） |
+| `.github/copilot-instructions.md` | Copilot CLI（`--ide copilot`） |
+| `.cursor/rules/craft-ai-game.mdc`（alwaysApply） | Cursor（`--ide cursor`） |
+| `.trae/rules/project_rules.md` | Trae（`--ide trae`） |
+| `.windsurf/rules/craft-ai-game.md` | Windsurf（`--ide windsurf`） |
+| `.codebuddy/rules/craft-ai-game.md` | CodeBuddy（`--ide codebuddy`） |
+
+内容按平台编译器规则生成（数值取自 dev kit 约束清单，不手写第二份）：工程形态硬约束（入口 `src/main.ts`、只允许 `three`、禁止自建 index.html、体积上限、沙箱限制）+ 开发发布标准流程（先 `maker validate` 修到通过再 `maker publish`，失败按 `step` 修复不要盲目重试）+ MCP 工具使用约定。文件是生成物，重复执行幂等（`unchanged`）；手改会被下次 `maker agents` 覆盖。
+
 通过时输出「MCP 握手自检通过：tools/list 返回 6 个工具（示例调用 get_devkit 返回 5 个模板文件）」；失败退出码 1 并列出 errors。
 
 ## 产物约束（dev kit 规则）
@@ -328,21 +354,21 @@ CLI 与 MCP 全部经平台网关调用既有接口，没有新增私有通道�
 ```bash
 npm install
 npm run build            # tsc -p tsconfig.json && tsx scripts/copy-assets.ts
-npm test                 # 先 build，再 node scripts/test.mjs（枚举 test/*.test.mjs 交给 node --test），共 114 个用例
+npm test                 # 先 build，再 node scripts/test.mjs（枚举 test/*.test.mjs 交给 node --test），共 121 个用例
 node bin/maker.js --help
 node bin/maker.js mcp verify   # 真实拉起 stdio server 做握手自检
 ```
 
 > 改了 `src/` 下的代码后要重新 `npm run build`；测试直接 import `dist/` 下的编译产物，所以 `npm test` 会先自动 build 一次。`npm run validate` / `npm run mcp:serve` 同样走 `bin/maker.js`，也需要先 build。
 
-测试覆盖：产物校验（22）、本地构建（12）、凭证存取（7）、MCP 配置生成（12）、工程读写（8）、服务层（25）、CLI 命令（11）、MCP 工具（7）、MCP 握手（4）、`init` 全流程（3）、版本号对齐（3）。测试用临时 `CRAFT_AI_GAME_HOME` 隔离凭证，用 `fetch` 桩模拟平台接口，不访问真实网关；输出通过 `setOutputSink` 捕获，不劫持 `process.stdout`。
+测试覆盖：产物校验、本地构建、凭证存取、MCP 配置生成、工程读写、服务层、CLI 命令、MCP 工具、MCP 握手、`init` 全流程、智能体规则、版本号对齐。测试用临时 `CRAFT_AI_GAME_HOME` 隔离凭证，用 `fetch` 桩模拟平台接口，不访问真实网关；输出通过 `setOutputSink` 捕获，不劫持 `process.stdout`。
 
 ```bash
 npm run validate         # = node bin/maker.js validate（对当前目录）
 npm run mcp:serve        # = node bin/maker.js mcp serve
 ```
 
-## 发布到 npm（自动化）
+## 发布（维护者指南）
 
 发版全部交给 GitHub Actions：**本地只负责打 tag 并推送，CI 负责测试、`npm publish` 和创建 GitHub Release**。不要在本地直接 `npm publish`，否则会缺 provenance 签名，也容易漏测。
 
@@ -351,73 +377,12 @@ npm run mcp:serve        # = node bin/maker.js mcp serve
 | `.github/workflows/ci.yml` | push / PR 到 `main`、手动 | Node 18/20/22/24 矩阵：类型检查 + `npm test` + CLI 冒烟（`--version` / `mcp verify`）+ `npm pack` 装到干净目录试跑 |
 | `.github/workflows/release.yml` | 推送 `v*` tag、手动（可 `dry_run`） | 校验 tag 与 `package.json` 版本一致 → 类型检查 + 测试 → `npm publish --access public --provenance` → 创建 GitHub Release |
 
-### 首次发布（0.0.1，只做一次）
+### npm 侧配置（Trusted Publishing / OIDC）
 
-**为什么首发必须用令牌**：npm 的 Trusted Publisher 只能配置在**已存在**的包上，`@craft-ai-game/maker` 目前在 registry 上是 404（全新包），所以 0.0.1 用一次性令牌发布；发完之后才切到 OIDC，令牌即可删除。
+正式发版走 npm **Trusted Publishing（OIDC）**：包上线后，在 npmjs.com 包页面 **Settings → Trusted publishing** 指向本仓库的 `release.yml`，并把 **Publishing access** 设为 *Require two-factor authentication and disallow tokens*，仓库里即无需长期令牌。
 
-当前状态（2026-12-28 实测，已推进到"只差令牌"）：
+`release.yml` 的发布步骤会自动判断：包不存在且没有 `NPM_TOKEN` 令牌 → 明确报错并提示配置令牌；有令牌 → 用令牌发布；包已存在且无令牌 → 走 OIDC。首次发布与 OIDC 迁移的详细操作步骤由维护者另行维护。
 
-| 检查项 | 结果 |
-|---|---|
-| 包名占用 | `npm view @craft-ai-game/maker` → **404，未被占用**（全新包） |
-| 仓库 Secret `NPM_TOKEN` | 已配置，**但令牌权限不对**（见下） |
-| 令牌身份 | `npm whoami` → `hujinbin` |
-| 组织权限 | `npm org ls craft-ai-game` → `hujinbin - owner` ✅ |
-| 令牌实际作用域 | ❌ `permissions: [{"name":"org","action":"write"}]`、`scopes: [{"name":"craft-ai-game","type":"org"}]`、**`bypass_2fa: false`** |
-| 发布结果 | ❌ `E404 Not Found - PUT https://registry.npmjs.org/@craft-ai-game%2fmaker` |
-| `package.json` 版本 | `0.0.1`（尚未发布，registry 仍 404） |
-
-**当前令牌为什么发不出去**：`npm token list --json` 显示这枚令牌只有**组织管理权限**（`org:write`），没有包的写权限；npm 对"无权访问的资源"统一返回 **404 而非 403**，所以报错看起来像"包不存在"，实际是令牌作用域不覆盖这个包。另外 `bypass_2fa: false`，即使有包权限也会被 2FA 拦截。
-
-**操作顺序（务必按序）**：
-
-1. **删掉旧令牌并重新生成**：https://www.npmjs.com/settings/~/tokens → 删掉 `cli` 那枚 → **Generate New Token** → **Granular Access Token**：
-   - **Permissions**：`Read and write`（要含 publish，不要选 stage only）
-   - **Select packages**：**All packages**（新包还不在列表里，选具体包必然 404）
-   - **Bypass two-factor authentication**：**必须勾选**（CI 无法交互输入验证码）
-   - **Organizations**：填 `craft-ai-game` 并选 **Read and write**（或留空；不要只给 org 权限而不给包权限）
-   - 有效期默认最长 90 天，够用即可
-   > 生成后可以自查：`npm token list --json` 应能看到 `permissions` 里有包相关的 write 项、且 `bypass_2fa: true`。
-2. **更新仓库 Secret**：GitHub 仓库 → **Settings → Secrets and variables → Actions** → 编辑现有 `NPM_TOKEN`，把它换成新令牌（Repository secret，不是 Environment secret）。
-3. **重新触发发布**（tag 已指向最新提交，无需改代码）：
-   ```bash
-   git tag -d v0.0.1 && git push origin :refs/tags/v0.0.1
-   git tag v0.0.1 -m "0.0.1: 首次公开发布" && git push origin v0.0.1
-   ```
-   也可以在 **Actions → Release → Run workflow** 手动触发。
-4. **验证**：
-   ```bash
-   curl -s -o /dev/null -w "%{http_code}\n" https://registry.npmjs.org/@craft-ai-game%2Fmaker   # 200 = 已发布
-   npm view @craft-ai-game/maker version
-   npx -y @craft-ai-game/maker --version
-   ```
-5. **立即切到 OIDC**（首发成功后马上做）：
-   - npmjs.com 打开包的 **Settings → Trusted publishing → GitHub Actions**：Org/user `craft-ai-game`、Repository `ai-game-mcp`、Workflow filename `release.yml`、勾选 **Allow npm publish**。
-     > 新建的 Trusted Publisher 配置必须在 **2 天内**完成一次成功发布才会绑定生效，否则配置过期需删除重建。
-   - 然后删掉仓库 Secret `NPM_TOKEN`，并把包的 **Publishing access** 改成 *Require two-factor authentication and disallow tokens*。
-
-### 已修复的两个首发坑（排查记录）
-
-| 现象 | 根因 | 修复 |
-|---|---|---|
-| `EUSAGE Provenance generation in GitHub Actions requires "write" access to the "id-token" permission` | `package.json` 的 `publishConfig.provenance: true` 会对**包括令牌发布在内**的所有发布强制生成 provenance | 移除 `publishConfig.provenance`；只在 OIDC 分支显式传 `--provenance`，令牌分支失败后自动降级为普通发布 |
-| `E404 Not Found - PUT .../@craft-ai-game%2fmaker` | Granular token 只有 `org:write`，没有包写权限；且 `bypass_2fa: false` | 重新生成令牌：All packages + Bypass 2FA + Read and write |
-
-> 提示：这两个报错都很有误导性。`E404` 在 npm 里既表示"资源不存在"，也表示"你无权访问"——令牌作用域不对时同样返回 404。`EUSAGE ... provenance` 则是因为 `publishConfig` 里的 `provenance: true` 是**全局生效**的，会覆盖掉"这次用令牌发布、不需要签名"的意图。
-
-> 如果暂时不想配 CI，也可以在本地 `npm login` 后 `npm publish --access public` 发 0.0.1；但本地发布同样需要上面的令牌权限（All packages + Bypass 2FA），且与后续 CI 产物不是同一条构建链路，之后仍需按第 5 步配置 Trusted Publisher。推荐走 CI 路径。
-
-> 你截图里 npm 顶部那条警告（*tokens that bypass 2FA are being restricted — account changes (Aug 2026) and direct publishing (Jan 2027)*）指的是：bypass-2FA 令牌从 2026-08 起**不能做账号/组织/包管理操作**，**直接发布能力要到 2027-01 才取消**。所以现在（2026-12）用 token 发 0.0.1 仍然可行，但 2027 年 1 月前必须完成到 OIDC 的迁移，第 5 步就是这件事。
-
-### 一次性配置（正式版走 OIDC）
-
-0.0.1 发布成功后，后续版本全部走 **npm Trusted Publishing（OIDC）**，仓库里不再放长期令牌：
-
-1. npmjs.com 包页面 → **Settings → Trusted publishing**，添加 GitHub Actions：Org/user `craft-ai-game`、Repository `ai-game-mcp`、Workflow `release.yml`、勾选 *Allow npm publish*。
-2. 删除仓库 Secret `NPM_TOKEN`，把 **Publishing access** 设为 *Require two-factor authentication and disallow tokens*。
-3. `package.json` 的 `publishConfig` 已声明 `access: public` + `provenance: true`，无需手工加 `--access public`。
-
-`release.yml` 的发布步骤会自动判断：**包不存在且没有令牌 → 明确报错并提示加 `NPM_TOKEN`**；**有令牌 → 用令牌发**；**包已存在且无令牌 → 走 OIDC**。所以首发之后即使忘了删 Secret 也能发，但建议按第 2 步删掉。
 
 ### 发版步骤
 
@@ -475,12 +440,13 @@ src/core/service.ts           业务动作层（CLI 与 MCP 共用同一批函�
 src/core/binding.ts           目录绑定 .craft-ai-game/project.json
 src/config/paths.ts           ~/.craft-ai-game、API 地址解析、忽略目录
 src/config/credentials.ts     凭证读写（0600）、daysLeft、令牌脱敏
-src/config/mcp-configs.ts     6 个 IDE 的 MCP 配置位置 / 合并 / TOML
+src/config/mcp-configs.ts     16 个客户端的 MCP 配置位置 / 合并 / 读回校验
 src/devkit/constraints.ts     产物约束清单（与平台编译器对齐）
 src/devkit/validate.ts        约束校验 + 裸依赖检查
 src/devkit/local-build.ts     本地 esbuild 预编译（虚拟文件系统插件）
 src/devkit/project.ts         工程目录扫描 / 产物写回
 src/devkit/install.ts         dev kit 安装与版本
+src/devkit/agents.ts          智能体规则文件生成（AGENTS.md + 各编辑器原生规则）
 src/devkit/template/          模板工程（src/main.ts、src/game/Game.ts、package.json、tsconfig.json、README.md）
 src/mcp/server.ts             MCP stdio server，注册 6 工具
 src/mcp/tools.ts              6 个工具的纯函数实现

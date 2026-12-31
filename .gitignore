@@ -10,3 +10,6 @@ tmp/
 
 # TypeScript 编译产物（npm publish 前由 prepack 重新构建）
 dist/
+.pk.json
+.mcp.json
+.local/
